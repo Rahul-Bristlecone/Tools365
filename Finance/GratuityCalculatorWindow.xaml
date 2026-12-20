@@ -1,0 +1,42 @@
+<Window x:Class="Tools365.Finance.GratuityCalculatorWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Gratuity Calculator">
+    <Grid>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <Grid Style="{StaticResource CalculatorLayoutStyle}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <StackPanel Spacing="4">
+                    <TextBlock Style="{StaticResource ToolHeadingStyle}" Text="Gratuity Calculator" />
+                    <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        TextWrapping="Wrap" Text="India • Regular monthly-rated employees leaving after at least five years. Excludes fixed-term, seasonal and special eligibility cases." />
+                </StackPanel>
+                <Grid Grid.Row="1" ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox Grid.Column="0" x:Name="WagesBox" Header="Last eligible monthly wages (₹)" Text="" MaxLength="12" TextChanged="Changed" />
+                    <TextBox Grid.Column="1" x:Name="YearsBox" Header="Completed years" Text="" MaxLength="12" TextChanged="Changed" />
+                    <TextBox Grid.Column="2" x:Name="MonthsBox" Header="Extra months (0–11)" Text="0" MaxLength="12" TextChanged="Changed" />
+                </Grid>
+                <TextBlock Grid.Row="2" TextWrapping="Wrap" Text="Use your last drawn gratuity wages, excluding ineligible components. Service over six extra months rounds up. The standard ceiling is ₹20 lakh." />
+                <Button Grid.Row="3" Style="{StaticResource ToolAccentButtonStyle}" Content="Calculate gratuity" Click="Calculate" />
+                <Border Grid.Row="4" x:Name="ResultPanel" Style="{StaticResource FinanceResultStyle}" Visibility="Collapsed">
+                    <StackPanel Spacing="8">
+                        <TextBlock x:Name="TotalText" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock x:Name="DetailsText" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </ScrollViewer>
+        <InfoBar x:Name="ValidationBar" Style="{StaticResource FloatingInfoBarStyle}" Severity="Warning" />
+    </Grid>
+</Window>

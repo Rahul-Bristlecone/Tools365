@@ -2,8 +2,8 @@ using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.Windows.Storage.Pickers;
 using Windows.ApplicationModel.DataTransfer;
-using Windows.Graphics;
 
 namespace Tools365.Business.BusinessDocumentGenerator;
 
@@ -16,16 +16,16 @@ public sealed partial class BusinessDocumentGeneratorWindow : Window
     {
         _documentType = documentType;
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(880, 1080));
+        ToolWindowLayout.Initialize(this, 880, 1080);
         ConfigureDocumentType();
         DocumentDatePicker.Date = DateTimeOffset.Now.Date;
         DocumentNumberBox.Text = $"{GetPrefix()}-{DateTime.Now:yyyyMMdd}-001";
         AddLineItem();
 
-        DocumentNumberBox.TextChanged += SettingsChanged;
-        SellerBox.TextChanged += SettingsChanged;
-        CustomerBox.TextChanged += SettingsChanged;
-        TermsBox.TextChanged += SettingsChanged;
+        DocumentNumberBox.TextChanging += SettingsChanged;
+        SellerBox.TextChanging += SettingsChanged;
+        CustomerBox.TextChanging += SettingsChanged;
+        TermsBox.TextChanging += SettingsChanged;
         CurrencyComboBox.SelectionChanged += SettingsChanged;
         DocumentDatePicker.DateChanged += SettingsChanged;
         EndDatePicker.DateChanged += SettingsChanged;
@@ -35,9 +35,9 @@ public sealed partial class BusinessDocumentGeneratorWindow : Window
     private void ConfigureDocumentType()
     {
         var isInvoice = _documentType == BusinessDocumentType.Invoice;
-        var title = isInvoice ? "Invoice maker" : "Quotation maker";
+        var title = isInvoice ? "Invoice Maker" : "Quotation Maker";
         Title = title;
-        TitleText.Text = isInvoice ? "Invoice maker" : "Quotation maker";
+        TitleText.Text = isInvoice ? "Invoice Maker" : "Quotation Maker";
         SubtitleText.Text = isInvoice
             ? "Create a customer invoice with line items, tax, and payment details."
             : "Prepare a customer quotation with line items, tax, and validity details.";
@@ -68,7 +68,9 @@ public sealed partial class BusinessDocumentGeneratorWindow : Window
         ClearResult();
     }
 
-    private void GenerateButton_Click(object sender, RoutedEventArgs e)
+    private void GenerateButton_Click(object sender, RoutedEventArgs e) => Generate();
+
+    private BusinessDocumentDetails? Generate()
     {
         var lines = new List<BusinessDocumentLine>();
         foreach (var child in LineItemsPanel.Children)
@@ -97,13 +99,53 @@ public sealed partial class BusinessDocumentGeneratorWindow : Window
         if (!result.IsValid)
         {
             ShowValidation(result.ErrorMessage);
-            return;
+            return null;
         }
 
         ValidationBar.IsOpen = false;
         OutputBox.Text = result.Document;
         TotalText.Text = $"{result.Total.ToString("N2", GetCurrencyCulture())} {GetCurrencyCode()}";
         CopyButton.IsEnabled = true;
+        return result.Details;
+    }
+
+    private async void SavePdfButton_Click(object sender, RoutedEventArgs e)
+    {
+        var details = Generate();
+        if (details == null)
+            return;
+
+        SavePdfButton.IsEnabled = false;
+        try
+        {
+            var picker = new FileSavePicker(AppWindow.Id)
+            {
+                SuggestedFileName = details.Number.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
+                    ? details.Number : GetPrefix()
+            };
+            picker.FileTypeChoices.Add("PDF document", new[] { ".pdf" });
+            var file = await picker.PickSaveFileAsync();
+            if (file == null)
+                return;
+
+            var pdf = await Task.Run(() => BusinessDocumentPdf.Render(details));
+            await File.WriteAllBytesAsync(file.Path, pdf);
+            ValidationBar.Title = "PDF saved";
+            ValidationBar.Message = Path.GetFileName(file.Path);
+            ValidationBar.Severity = InfoBarSeverity.Success;
+            ValidationBar.ShowForAction();
+        }
+        catch (Exception ex)
+        {
+            ValidationBar.Title = "Could not save PDF";
+            ValidationBar.Message = ex.Message;
+            ValidationBar.Severity = InfoBarSeverity.Error;
+            ValidationBar.ShowForAction();
+        }
+        finally
+        {
+            SavePdfButton.IsEnabled = true;
+        }
     }
 
     private void CopyButton_Click(object sender, RoutedEventArgs e)
@@ -148,7 +190,7 @@ public sealed partial class BusinessDocumentGeneratorWindow : Window
         removeButton.Click += RemoveLineButton_Click;
         Grid.SetColumn(removeButton, 3);
 
-        description.TextChanged += SettingsChanged;
+        description.TextChanging += SettingsChanged;
         quantity.ValueChanged += SettingsChanged;
         unitPrice.ValueChanged += SettingsChanged;
         row.Children.Add(description);
@@ -182,7 +224,7 @@ public sealed partial class BusinessDocumentGeneratorWindow : Window
         }
     }
 
-    private void SettingsChanged(object sender, TextChangedEventArgs e) => ClearResult();
+    private void SettingsChanged(TextBox sender, TextBoxTextChangingEventArgs e) => ClearResult();
 
     private void SettingsChanged(object sender, SelectionChangedEventArgs e) => ClearResult();
 
@@ -220,11 +262,12 @@ public sealed partial class BusinessDocumentGeneratorWindow : Window
 
     private void ShowValidation(string message)
     {
+        ValidationBar.Severity = InfoBarSeverity.Warning;
         OutputBox.Text = string.Empty;
         TotalText.Text = "—";
         CopyButton.IsEnabled = false;
         ValidationBar.Title = $"Check the {(_documentType == BusinessDocumentType.Invoice ? "invoice" : "quotation")} details";
         ValidationBar.Message = message;
-        ValidationBar.IsOpen = true;
+        ValidationBar.ShowForAction();
     }
 }

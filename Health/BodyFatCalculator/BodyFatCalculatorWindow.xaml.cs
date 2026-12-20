@@ -1,7 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System.Globalization;
-using Windows.Graphics;
 
 namespace Tools365.Health.BodyFatCalculator;
 
@@ -10,7 +9,7 @@ public sealed partial class BodyFatCalculatorWindow : Window
     public BodyFatCalculatorWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(700, 760));
+        ToolWindowLayout.Initialize(this, 700, 760);
 
         if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
         {
@@ -150,7 +149,7 @@ public sealed partial class BodyFatCalculatorWindow : Window
     {
         ValidationBar.Title = "Check the inputs";
         ValidationBar.Message = message;
-        ValidationBar.IsOpen = true;
+        ValidationBar.ShowForAction();
     }
 
     private static bool TryGetPositiveValue(double value, out double result)

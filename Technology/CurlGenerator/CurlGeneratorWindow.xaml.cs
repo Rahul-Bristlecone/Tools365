@@ -1,7 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.ApplicationModel.DataTransfer;
-using Windows.Graphics;
 
 namespace Tools365.Technology.CurlGenerator;
 
@@ -10,7 +9,7 @@ public sealed partial class CurlGeneratorWindow : Window
     public CurlGeneratorWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(760, 880));
+        ToolWindowLayout.Initialize(this, 760, 880);
         UrlBox.TextChanged += InputChanged;
         HeadersBox.TextChanged += InputChanged;
         BodyBox.TextChanged += InputChanged;
@@ -37,7 +36,7 @@ public sealed partial class CurlGeneratorWindow : Window
             CopyButton.IsEnabled = false;
             ValidationBar.Title = "Check the request";
             ValidationBar.Message = result.ErrorMessage;
-            ValidationBar.IsOpen = true;
+            ValidationBar.ShowForAction();
             return;
         }
 

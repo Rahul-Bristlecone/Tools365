@@ -3,7 +3,6 @@ using Microsoft.UI.Xaml.Controls;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
-using Windows.Graphics;
 
 namespace Tools365.Family.FuelCostCalculator;
 
@@ -14,7 +13,7 @@ public sealed partial class FuelCostCalculatorWindow : Window
     public FuelCostCalculatorWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(860, 820));
+        ToolWindowLayout.Initialize(this, 860, 820);
 
         if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
         {
@@ -113,7 +112,7 @@ public sealed partial class FuelCostCalculatorWindow : Window
     {
         ValidationBar.Title = "Check the inputs";
         ValidationBar.Message = message;
-        ValidationBar.IsOpen = true;
+        ValidationBar.ShowForAction();
     }
 
     private static bool TryGetPositiveValue(double value, out double result)

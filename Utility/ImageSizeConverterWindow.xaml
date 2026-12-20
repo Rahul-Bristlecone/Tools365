@@ -1,0 +1,55 @@
+<Window x:Class="Tools365.Utility.ImageSizeConverterWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Image Size Converter">
+    <Grid>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <Grid Style="{StaticResource CalculatorLayoutStyle}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <StackPanel Spacing="4">
+                    <TextBlock Style="{StaticResource ToolHeadingStyle}" Text="Image Size Converter" />
+                    <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        TextWrapping="Wrap" Text="Resize a JPEG or PNG locally. JPEG quality controls compression. PNG retains transparency." />
+                </StackPanel>
+                <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="12">
+                    <Button Content="Choose image" Click="Choose" />
+                    <TextBlock x:Name="SourceText" VerticalAlignment="Center" MaxWidth="400" TextTrimming="CharacterEllipsis" Text="No image selected" />
+                </StackPanel>
+                <StackPanel Grid.Row="2" x:Name="Options" Spacing="12" Visibility="Collapsed">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox Grid.Column="0" x:Name="WidthBox" Header="Width (px)" TextChanging="ResizeChanged" />
+                        <TextBox Grid.Column="1" x:Name="HeightBox" Header="Height (px)" TextChanging="ResizeChanged" />
+                        <ComboBox Grid.Column="2" x:Name="FormatBox" Header="Output format"
+                            HorizontalAlignment="Stretch" SelectedIndex="0" SelectionChanged="FormatChanged">
+                            <ComboBoxItem Content="JPEG" />
+                            <ComboBoxItem Content="PNG" />
+                        </ComboBox>
+                    </Grid>
+                    <CheckBox x:Name="Locked" IsChecked="True" Content="Keep aspect ratio" Checked="LockChanged" />
+                    <Slider x:Name="Quality" Minimum="1" Maximum="100" Value="85" Header="JPEG quality (85%)" ValueChanged="QualityChanged" />
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Button Style="{StaticResource ToolAccentButtonStyle}" Content="Convert image" Click="ConvertImage" />
+                        <Button x:Name="SaveButton" Content="Save copy" IsEnabled="False" Click="Save" />
+                    </StackPanel>
+                </StackPanel>
+                <Border Grid.Row="3" x:Name="ResultPanel" Style="{StaticResource FinanceResultStyle}" Visibility="Collapsed">
+                    <StackPanel Spacing="8">
+                        <Image x:Name="Preview" Height="200" Stretch="Uniform" />
+                        <TextBlock x:Name="OutputText" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </ScrollViewer>
+        <InfoBar x:Name="ValidationBar" Style="{StaticResource FloatingInfoBarStyle}" Severity="Warning" />
+    </Grid>
+</Window>

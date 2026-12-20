@@ -1,7 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System.Numerics;
-using Windows.Graphics;
 
 namespace Tools365.Education.RadixConverter;
 
@@ -12,7 +11,7 @@ public sealed partial class RadixConverterWindow : Window
     public RadixConverterWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(560, 620));
+        ToolWindowLayout.Initialize(this, 560, 620);
 
         if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
         {
@@ -132,6 +131,6 @@ public sealed partial class RadixConverterWindow : Window
         ResultText.Text = "—";
         ValidationBar.Title = "Check the number";
         ValidationBar.Message = message;
-        ValidationBar.IsOpen = true;
+        ValidationBar.ShowForAction();
     }
 }

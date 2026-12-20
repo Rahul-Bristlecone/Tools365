@@ -4,7 +4,6 @@ using System.Net.Security;
 using System.Security.Authentication;
 using System.Net.Sockets;
 using System.Globalization;
-using Windows.Graphics;
 
 namespace Tools365.Technology.SslCertificateChecker;
 
@@ -15,7 +14,7 @@ public sealed partial class SslCertificateCheckerWindow : Window
     public SslCertificateCheckerWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(760, 760));
+        ToolWindowLayout.Initialize(this, 760, 760);
         HostBox.TextChanged += SettingsChanged;
         PortBox.ValueChanged += PortChanged;
         Closed += (_, _) => _checkCancellation?.Cancel();
@@ -46,7 +45,7 @@ public sealed partial class SslCertificateCheckerWindow : Window
         StatusBar.Severity = InfoBarSeverity.Informational;
         StatusBar.Title = "Checking certificate";
         StatusBar.Message = $"Connecting to {host}:{PortBox.Value:0} for a TLS handshake...";
-        StatusBar.IsOpen = true;
+        StatusBar.ShowForAction();
         ClearCertificateDetails();
 
         try
@@ -121,7 +120,7 @@ public sealed partial class SslCertificateCheckerWindow : Window
         StatusBar.Message = isTrusted
             ? "The host completed a TLS handshake and the certificate passed system validation."
             : "The handshake completed so the certificate can be inspected, but validation reported the warnings below. No application data was sent.";
-        StatusBar.IsOpen = true;
+        StatusBar.ShowForAction();
     }
 
     private void ShowError(string message)
@@ -130,7 +129,7 @@ public sealed partial class SslCertificateCheckerWindow : Window
         StatusBar.Severity = InfoBarSeverity.Error;
         StatusBar.Title = "Certificate check failed";
         StatusBar.Message = message;
-        StatusBar.IsOpen = true;
+        StatusBar.ShowForAction();
     }
 
     private void ClearCertificateDetails()

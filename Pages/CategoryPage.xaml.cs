@@ -1,8 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using System.Collections.ObjectModel;
 using Tools365.Education;
 using Tools365.Education.GpaCalculator;
 using Tools365.Education.IndianHistoryTimeline;
@@ -27,6 +25,7 @@ using Tools365.Family.SolarPanelOutputEstimator;
 using Tools365.Family.TripPackingChecklist;
 using Tools365.Family.VaccinationReminder;
 using Tools365.Family.ApplianceWarrantyTracker;
+using Tools365.Family.SubscriptionTracker;
 using Tools365.Family.VikramSamvatConverter;
 using Tools365.Finance;
 using Tools365.Health;
@@ -50,9 +49,51 @@ namespace Tools365.Pages;
 
 public sealed partial class CategoryPage : Page
 {
-    public ObservableCollection<ToolCard> Cards { get; } = new();
-    private IReadOnlyList<ToolCard> _categoryCards = Array.Empty<ToolCard>();
-    public bool IsGlobalSearch => _activeCategory == "GlobalSearch";
+    private readonly System.Collections.ObjectModel.ObservableCollection<ToolCard> _home = [];
+    private readonly Dictionary<ToolCard, PinnedToolWidgetWindow> _widgets = new();
+    private readonly CardPreferences _preferences;
+    private readonly string _preferencesPath = AppContext.GetData("Tools365.TrackerDirectory") is string testDirectory
+        ? Path.Combine(testDirectory, $"cards-{Environment.GetEnvironmentVariable("TOOLS365_TEST_ID")}.json")
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Tools365", "cards.json");
+    internal bool HasStars => _home.Count > 0;
+    internal ThemePreference PreferredTheme
+    {
+        get => _preferences.Theme;
+        set
+        {
+            _preferences.Theme = value;
+            SavePreferences();
+        }
+    }
+    internal bool UseAcrylic
+    {
+        get => _preferences.UseAcrylic;
+        set
+        {
+            _preferences.UseAcrylic = value;
+            SavePreferences();
+        }
+    }
+    internal bool StartOnHome
+    {
+        get => _preferences.StartOnHome;
+        set
+        {
+            _preferences.StartOnHome = value;
+            SavePreferences();
+        }
+    }
+    internal bool HasWidgets => _widgets.Count > 0;
+    internal event Action? LastWidgetClosed;
+    private readonly Dictionary<string, IReadOnlyList<ToolCard>> _catalog = new();
+    private readonly Dictionary<string, ScrollViewer> _views = new();
+    private readonly Dictionary<ToolCard, ContentPresenter> _searchResults = new();
+    private readonly Queue<(ToolCard Card, int Index)> _pendingResults = new();
+    private bool _batchQueued;
+    private readonly DataTemplate _cardTemplate;
+    private ScrollViewer? _activeView;
+    private ToolCard[]? _allCards;
+    public bool IsGlobalSearch => _activeView == SearchView;
     private BmiCalculatorWindow? _bmiWindow;
     private BodyFatCalculatorWindow? _bodyFatCalculatorWindow;
     private IdealWeightCalculatorWindow? _idealWeightCalculatorWindow;
@@ -75,6 +116,7 @@ public sealed partial class CategoryPage : Page
     private TripPackingChecklistWindow? _tripPackingChecklistWindow;
     private VaccinationReminderWindow? _vaccinationReminderWindow;
     private ApplianceWarrantyTrackerWindow? _applianceWarrantyTrackerWindow;
+    private SubscriptionTrackerWindow? _subscriptionTrackerWindow;
     private NakshatraCalculatorWindow? _nakshatraCalculatorWindow;
     private RoomAreaVolumeCalculatorWindow? _roomAreaVolumeCalculatorWindow;
     private KubernetesResourceCalculatorWindow? _kubernetesCalculatorWindow;
@@ -94,65 +136,228 @@ public sealed partial class CategoryPage : Page
     private BusinessDocumentGeneratorWindow? _quotationMakerWindow;
     private BusinessDocumentGeneratorWindow? _invoiceMakerWindow;
     private BusinessFormatValidatorWindow? _businessFormatValidatorWindow;
-    private readonly List<PinnedToolWidgetWindow> _pinnedWidgets = new();
-    private string _activeCategory = "Family";
 
     public CategoryPage()
     {
         InitializeComponent();
-    }
-
-    protected override void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
-    {
-        base.OnNavigatedTo(e);
-        var category = e.Parameter as string ?? string.Empty;
-        _activeCategory = category;
-        SetCategoryCardColors(IsGlobalSearch ? "Family" : category);
-        _categoryCards = IsGlobalSearch ? GetAllCards() : GetCards(category);
-        UpdateCardSearch(string.Empty);
-    }
-
-    public void UpdateGlobalSearch(string searchText, string category)
-    {
-        if (!IsGlobalSearch)
+        _cardTemplate = (DataTemplate)Resources["ToolCardTemplate"];
+        try
         {
+            _preferences = CardPreferences.Load(_preferencesPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            _preferences = new();
+            SaveError.Message = "Could not load your starred and pinned cards.";
+            Loaded += (_, _) => SaveError.ShowForAction();
+        }
+
+        if (_preferences.Stars.Count > 0 || _preferences.Pins.Count > 0)
+        {
+            _allCards = GetAllCards();
+            _preferences.MatchCatalogTitles(_allCards.Select(card => card.Title));
+            foreach (var title in _preferences.Stars)
+            {
+                if (_allCards.FirstOrDefault(c => c.Title == title) is { IsStarred: false } card)
+                {
+                    card.IsStarred = true;
+                    _home.Add(card);
+                }
+            }
+            Loaded += RestoreWidgets;
+        }
+    }
+
+    private void RestoreWidgets(object sender, RoutedEventArgs args)
+    {
+        Loaded -= RestoreWidgets;
+        foreach (var card in _allCards!)
+        {
+            if (_preferences.Pins.TryGetValue(card.Title, out var position))
+                ShowWidget(card, position);
+        }
+    }
+
+    public void ShowCategory(string category)
+    {
+        // Build each category once, on demand. Collapsed views retain their templates
+        // and scroll positions without participating in subsequent layout passes.
+        if (!_views.TryGetValue(category, out var view))
+        {
+            view = new ScrollViewer
+            {
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Content = new ItemsControl
+                {
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    ItemsPanel = (ItemsPanelTemplate)Resources["CategoryPanelTemplate"],
+                    ItemTemplate = _cardTemplate,
+                    ItemsSource = category == "Home" ? _home : GetCards(category)
+                }
+            };
+            _views.Add(category, view);
+            CardViews.Children.Add(view);
+        }
+
+        EmptyState.Text = "Star a tool in any category to see it here.";
+        EmptyState.Visibility = category == "Home" && !HasStars ? Visibility.Visible : Visibility.Collapsed;
+        ShowView(view);
+    }
+
+    private void ShowView(ScrollViewer view)
+    {
+        if (_activeView == view)
             return;
-        }
 
-        SetCategoryCardColors(category);
-        UpdateCardSearch(searchText);
+        if (_activeView != null)
+        {
+            if (_activeView == SearchView)
+                _pendingResults.Clear();
+            _activeView.Loaded -= OnViewLoaded;
+            _activeView.Visibility = Visibility.Collapsed;
+        }
+        _activeView = view;
+        view.Visibility = Visibility.Visible;
+        if (view.IsLoaded)
+            ToolWindowLayout.AnimateEntrance(view);
+        else
+            view.Loaded += OnViewLoaded;
     }
 
-    private void UpdateCardSearch(string searchText)
+    private void OnViewLoaded(object sender, RoutedEventArgs args)
     {
-        IReadOnlyList<ToolCard> matchingCards = string.IsNullOrWhiteSpace(searchText)
-            ? _categoryCards
-            : _categoryCards.Where(card => MatchesSearch(card, searchText)).ToArray();
+        var view = (ScrollViewer)sender;
+        view.Loaded -= OnViewLoaded;
+        if (view == _activeView)
+            ToolWindowLayout.AnimateEntrance(view);
+    }
 
-        Cards.Clear();
-        foreach (var card in matchingCards)
+    public void UpdateGlobalSearch(string searchText)
+    {
+        _allCards ??= GetAllCards();
+        // Replace unfinished work on every edit. The insertion index counts
+        // both cached presenters and earlier matches still in the queue.
+        _pendingResults.Clear();
+        int index = 0;
+        bool found = false;
+        foreach (var card in _allCards)
         {
-            Cards.Add(card);
+            bool match = MatchesSearch(card, searchText);
+            found |= match;
+            if (!_searchResults.TryGetValue(card, out var presenter))
+            {
+                if (!match)
+                    continue;
+                _pendingResults.Enqueue((card, index));
+            }
+            else if ((presenter.Visibility == Visibility.Visible) != match)
+            {
+                presenter.Visibility = match ? Visibility.Visible : Visibility.Collapsed;
+            }
+            index++;
+        }
+        if (SearchView.VerticalOffset > 0)
+            SearchView.ChangeView(null, 0, null, true);
+        EmptyState.Text = "No matching tools found.";
+        EmptyState.Visibility = found ? Visibility.Collapsed : Visibility.Visible;
+        ShowView(SearchView);
+        AddSearchResults();
+    }
+
+    private void AddSearchResults()
+    {
+        // Two full rows at the widest layout. Yield to input and layout between
+        // batches so a single keystroke cannot build the entire catalog at once.
+        for (int i = 0; i < 6 && _pendingResults.TryDequeue(out var result); i++)
+        {
+            var presenter = new ContentPresenter
+            {
+                Content = result.Card,
+                ContentTemplate = _cardTemplate,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch
+            };
+            _searchResults.Add(result.Card, presenter);
+            SearchCards.Children.Insert(result.Index, presenter);
         }
 
-        EmptyState.Text = string.IsNullOrWhiteSpace(searchText)
-            ? IsGlobalSearch ? "No tools available yet." : "No tools available in this category yet."
-            : "No matching tools found.";
-        EmptyState.Visibility = matchingCards.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (_pendingResults.Count > 0 && !_batchQueued)
+            _batchQueued = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                _batchQueued = false;
+                AddSearchResults();
+            });
     }
 
     private static bool MatchesSearch(ToolCard card, string searchText)
     {
-        return card.Title.Contains(searchText, StringComparison.OrdinalIgnoreCase)
-            || card.Description.Contains(searchText, StringComparison.OrdinalIgnoreCase)
-            || card.SubCards.Any(subCard =>
-                subCard.Title.Contains(searchText, StringComparison.OrdinalIgnoreCase)
-                || subCard.Description.Contains(searchText, StringComparison.OrdinalIgnoreCase));
+        if (card.Title.Contains(searchText, StringComparison.OrdinalIgnoreCase)
+            || card.Description.Contains(searchText, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        foreach (var subCard in card.SubCards)
+            if (subCard.Title.Contains(searchText, StringComparison.OrdinalIgnoreCase)
+                || subCard.Description.Contains(searchText, StringComparison.OrdinalIgnoreCase))
+                return true;
+        return false;
     }
 
     private void ToolCard_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: ToolCard { Title: "CIDR calculator" } })
+        if (sender is not FrameworkElement { DataContext: ToolCard card })
+            return;
+
+        // Let the current input event finish, without waiting for a render callback.
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (IsLoaded)
+                OpenCard(card);
+        });
+    }
+
+    private readonly Dictionary<string, Window> _toolWindows = new();
+
+    private void OpenCard(ToolCard card)
+    {
+        void OpenTool(Window window) => ToolWindowLayout.Activate(window, card.AccentBrush);
+
+        if (_toolWindows.TryGetValue(card.Title, out var existing))
+        {
+            OpenTool(existing);
+            return;
+        }
+
+        Window? tool = card.Title switch
+        {
+            "Gratuity Calculator" => new GratuityCalculatorWindow(),
+            "Road Trip Calculator" => new RoadTripCalculatorWindow(),
+            "Petrol vs EV Cost Comparator" => new VehicleCostComparatorWindow(),
+            "Text Difference Checker" => new TextDifferenceCheckerWindow(),
+            "QR Code Generator" => new QrCodeGeneratorWindow(),
+            "Image Size Converter" => new ImageSizeConverterWindow(),
+            _ => null
+        };
+        if (tool != null)
+        {
+            _toolWindows.Add(card.Title, tool);
+            tool.Closed += (_, _) => _toolWindows.Remove(card.Title);
+            OpenTool(tool);
+            return;
+        }
+
+        if (card.IsKubernetesCalculator)
+        {
+            if (_kubernetesCalculatorWindow is null)
+            {
+                _kubernetesCalculatorWindow = new KubernetesResourceCalculatorWindow(card.SubCards);
+                _kubernetesCalculatorWindow.Closed += (_, _) => _kubernetesCalculatorWindow = null;
+            }
+
+            OpenTool(_kubernetesCalculatorWindow);
+            return;
+        }
+
+        if (card.Title == "CIDR Calculator")
         {
             if (_cidrCalculatorWindow is null)
             {
@@ -160,11 +365,11 @@ public sealed partial class CategoryPage : Page
                 _cidrCalculatorWindow.Closed += CidrCalculatorWindow_Closed;
             }
 
-            _cidrCalculatorWindow.Activate();
+            OpenTool(_cidrCalculatorWindow);
             return;
         }
 
-        if (sender is FrameworkElement { DataContext: ToolCard { Title: "API response time calculator" } })
+        if (card.Title == "API Response Time Calculator")
         {
             if (_apiResponseTimeCalculatorWindow is null)
             {
@@ -172,11 +377,11 @@ public sealed partial class CategoryPage : Page
                 _apiResponseTimeCalculatorWindow.Closed += ApiResponseTimeCalculatorWindow_Closed;
             }
 
-            _apiResponseTimeCalculatorWindow.Activate();
+            OpenTool(_apiResponseTimeCalculatorWindow);
             return;
         }
 
-        if (sender is FrameworkElement { DataContext: ToolCard { Title: "CURL Generator" } })
+        if (card.Title == "CURL Generator")
         {
             if (_curlGeneratorWindow is null)
             {
@@ -184,11 +389,11 @@ public sealed partial class CategoryPage : Page
                 _curlGeneratorWindow.Closed += CurlGeneratorWindow_Closed;
             }
 
-            _curlGeneratorWindow.Activate();
+            OpenTool(_curlGeneratorWindow);
             return;
         }
 
-        if (sender is FrameworkElement { DataContext: ToolCard { Title: "TLS certificate generator" } })
+        if (card.Title == "TLS Certificate Generator")
         {
             if (_tlsCertificateGeneratorWindow is null)
             {
@@ -196,11 +401,11 @@ public sealed partial class CategoryPage : Page
                 _tlsCertificateGeneratorWindow.Closed += TlsCertificateGeneratorWindow_Closed;
             }
 
-            _tlsCertificateGeneratorWindow.Activate();
+            OpenTool(_tlsCertificateGeneratorWindow);
             return;
         }
 
-        if (sender is FrameworkElement { DataContext: ToolCard { Title: "JWT Decoder" } })
+        if (card.Title == "JWT Decoder")
         {
             if (_jwtDecoderWindow is null)
             {
@@ -208,11 +413,11 @@ public sealed partial class CategoryPage : Page
                 _jwtDecoderWindow.Closed += JwtDecoderWindow_Closed;
             }
 
-            _jwtDecoderWindow.Activate();
+            OpenTool(_jwtDecoderWindow);
             return;
         }
 
-        if (sender is FrameworkElement { DataContext: ToolCard { Title: "SSL Certificate Checker" } })
+        if (card.Title == "SSL Certificate Checker")
         {
             if (_sslCertificateCheckerWindow is null)
             {
@@ -220,11 +425,11 @@ public sealed partial class CategoryPage : Page
                 _sslCertificateCheckerWindow.Closed += SslCertificateCheckerWindow_Closed;
             }
 
-            _sslCertificateCheckerWindow.Activate();
+            OpenTool(_sslCertificateCheckerWindow);
             return;
         }
 
-        if (sender is FrameworkElement { DataContext: ToolCard { Title: "Serial Number generator" } })
+        if (card.Title == "Serial Number Generator")
         {
             if (_serialNumberGeneratorWindow is null)
             {
@@ -232,11 +437,11 @@ public sealed partial class CategoryPage : Page
                 _serialNumberGeneratorWindow.Closed += SerialNumberGeneratorWindow_Closed;
             }
 
-            _serialNumberGeneratorWindow.Activate();
+            OpenTool(_serialNumberGeneratorWindow);
             return;
         }
 
-        if (sender is FrameworkElement { DataContext: ToolCard { Title: "Product SKU generator" } })
+        if (card.Title == "Product SKU Generator")
         {
             if (_productSkuGeneratorWindow is null)
             {
@@ -244,11 +449,11 @@ public sealed partial class CategoryPage : Page
                 _productSkuGeneratorWindow.Closed += ProductSkuGeneratorWindow_Closed;
             }
 
-            _productSkuGeneratorWindow.Activate();
+            OpenTool(_productSkuGeneratorWindow);
             return;
         }
 
-        if (sender is FrameworkElement { DataContext: ToolCard { Title: "CNC feed and Speed calculator" } })
+        if (card.Title == "CNC Feed And Speed Calculator")
         {
             if (_cncFeedSpeedCalculatorWindow is null)
             {
@@ -256,11 +461,11 @@ public sealed partial class CategoryPage : Page
                 _cncFeedSpeedCalculatorWindow.Closed += CncFeedSpeedCalculatorWindow_Closed;
             }
 
-            _cncFeedSpeedCalculatorWindow.Activate();
+            OpenTool(_cncFeedSpeedCalculatorWindow);
             return;
         }
 
-        if (sender is FrameworkElement { DataContext: ToolCard { Title: "PO generator" } })
+        if (card.Title == "PO Generator")
         {
             if (_purchaseOrderGeneratorWindow is null)
             {
@@ -268,11 +473,11 @@ public sealed partial class CategoryPage : Page
                 _purchaseOrderGeneratorWindow.Closed += PurchaseOrderGeneratorWindow_Closed;
             }
 
-            _purchaseOrderGeneratorWindow.Activate();
+            OpenTool(_purchaseOrderGeneratorWindow);
             return;
         }
 
-        if (sender is FrameworkElement { DataContext: ToolCard { Title: "Quotation maker" } })
+        if (card.Title == "Quotation Maker")
         {
             if (_quotationMakerWindow is null)
             {
@@ -280,11 +485,11 @@ public sealed partial class CategoryPage : Page
                 _quotationMakerWindow.Closed += QuotationMakerWindow_Closed;
             }
 
-            _quotationMakerWindow.Activate();
+            OpenTool(_quotationMakerWindow);
             return;
         }
 
-        if (sender is FrameworkElement { DataContext: ToolCard { Title: "Invoice maker" } })
+        if (card.Title == "Invoice Maker")
         {
             if (_invoiceMakerWindow is null)
             {
@@ -292,11 +497,11 @@ public sealed partial class CategoryPage : Page
                 _invoiceMakerWindow.Closed += InvoiceMakerWindow_Closed;
             }
 
-            _invoiceMakerWindow.Activate();
+            OpenTool(_invoiceMakerWindow);
             return;
         }
 
-        if (sender is FrameworkElement { DataContext: ToolCard { Title: "Format Validator - GST, PAN, AADHAR" } })
+        if (card.Title == "Format Validator - Documents")
         {
             if (_businessFormatValidatorWindow is null)
             {
@@ -304,11 +509,11 @@ public sealed partial class CategoryPage : Page
                 _businessFormatValidatorWindow.Closed += BusinessFormatValidatorWindow_Closed;
             }
 
-            _businessFormatValidatorWindow.Activate();
+            OpenTool(_businessFormatValidatorWindow);
             return;
         }
 
-        if (sender is FrameworkElement { DataContext: ToolCard { Title: "DB connection string generator" } })
+        if (card.Title == "DB Connection String Generator")
         {
             if (_dbConnectionStringGeneratorWindow is null)
             {
@@ -316,11 +521,11 @@ public sealed partial class CategoryPage : Page
                 _dbConnectionStringGeneratorWindow.Closed += DbConnectionStringGeneratorWindow_Closed;
             }
 
-            _dbConnectionStringGeneratorWindow.Activate();
+            OpenTool(_dbConnectionStringGeneratorWindow);
             return;
         }
 
-        if (sender is FrameworkElement { DataContext: ToolCard { Title: "Cron expression generator" } })
+        if (card.Title == "Cron Expression Generator")
         {
             if (_cronExpressionGeneratorWindow is null)
             {
@@ -328,12 +533,11 @@ public sealed partial class CategoryPage : Page
                 _cronExpressionGeneratorWindow.Closed += CronExpressionGeneratorWindow_Closed;
             }
 
-            _cronExpressionGeneratorWindow.Activate();
+            OpenTool(_cronExpressionGeneratorWindow);
             return;
         }
 
-        if (sender is FrameworkElement { DataContext: ToolCard card } &&
-            card.Title == "YAML / JSON converter")
+        if (card.IsConverter)
         {
             if (_yamlJsonConverterWindow is null)
             {
@@ -342,11 +546,11 @@ public sealed partial class CategoryPage : Page
             }
 
             _yamlJsonConverterWindow.SetSourceFormat(card.SourceFormat);
-            _yamlJsonConverterWindow.Activate();
+            OpenTool(_yamlJsonConverterWindow);
             return;
         }
 
-        if (sender is FrameworkElement { DataContext: ToolCard { Title: "BMI calculator" } })
+        if (card.Title == "BMI Calculator")
         {
             if (_bmiWindow is null)
             {
@@ -354,9 +558,9 @@ public sealed partial class CategoryPage : Page
                 _bmiWindow.Closed += BmiWindow_Closed;
             }
 
-            _bmiWindow.Activate();
+            OpenTool(_bmiWindow);
         }
-        else if (sender is FrameworkElement { DataContext: ToolCard { Title: "Body Fat calculator" } })
+        else if (card.Title == "Body Fat Calculator")
         {
             if (_bodyFatCalculatorWindow is null)
             {
@@ -364,9 +568,9 @@ public sealed partial class CategoryPage : Page
                 _bodyFatCalculatorWindow.Closed += BodyFatCalculatorWindow_Closed;
             }
 
-            _bodyFatCalculatorWindow.Activate();
+            OpenTool(_bodyFatCalculatorWindow);
         }
-        else if (sender is FrameworkElement { DataContext: ToolCard { Title: "Ideal weight calculator" } })
+        else if (card.Title == "Ideal Weight Calculator")
         {
             if (_idealWeightCalculatorWindow is null)
             {
@@ -374,9 +578,9 @@ public sealed partial class CategoryPage : Page
                 _idealWeightCalculatorWindow.Closed += IdealWeightCalculatorWindow_Closed;
             }
 
-            _idealWeightCalculatorWindow.Activate();
+            OpenTool(_idealWeightCalculatorWindow);
         }
-        else if (sender is FrameworkElement { DataContext: ToolCard { Title: "Ovulation | Period tracker" } })
+        else if (card.Title == "Ovulation | Period Tracker")
         {
             if (_ovulationPeriodTrackerWindow is null)
             {
@@ -384,9 +588,9 @@ public sealed partial class CategoryPage : Page
                 _ovulationPeriodTrackerWindow.Closed += OvulationPeriodTrackerWindow_Closed;
             }
 
-            _ovulationPeriodTrackerWindow.Activate();
+            OpenTool(_ovulationPeriodTrackerWindow);
         }
-        else if (sender is FrameworkElement { DataContext: ToolCard { Title: "Age calculator" } })
+        else if (card.Title == "Age Calculator")
         {
             if (_ageCalculatorWindow is null)
             {
@@ -394,9 +598,9 @@ public sealed partial class CategoryPage : Page
                 _ageCalculatorWindow.Closed += AgeCalculatorWindow_Closed;
             }
 
-            _ageCalculatorWindow.Activate();
+            OpenTool(_ageCalculatorWindow);
         }
-        else if (sender is FrameworkElement { DataContext: ToolCard { Title: "CAGR calculator" } })
+        else if (card.Title == "CAGR Calculator")
         {
             if (_cagrCalculatorWindow is null)
             {
@@ -404,9 +608,9 @@ public sealed partial class CategoryPage : Page
                 _cagrCalculatorWindow.Closed += CagrCalculatorWindow_Closed;
             }
 
-            _cagrCalculatorWindow.Activate();
+            OpenTool(_cagrCalculatorWindow);
         }
-        else if (sender is FrameworkElement { DataContext: ToolCard { Title: "EPF calculator" } })
+        else if (card.Title == "EPF Calculator")
         {
             if (_epfCalculatorWindow is null)
             {
@@ -414,9 +618,9 @@ public sealed partial class CategoryPage : Page
                 _epfCalculatorWindow.Closed += EpfCalculatorWindow_Closed;
             }
 
-            _epfCalculatorWindow.Activate();
+            OpenTool(_epfCalculatorWindow);
         }
-        else if (sender is FrameworkElement { DataContext: ToolCard { Title: "GST calculator" } })
+        else if (card.Title == "GST Calculator")
         {
             if (_gstCalculatorWindow is null)
             {
@@ -424,9 +628,9 @@ public sealed partial class CategoryPage : Page
                 _gstCalculatorWindow.Closed += GstCalculatorWindow_Closed;
             }
 
-            _gstCalculatorWindow.Activate();
+            OpenTool(_gstCalculatorWindow);
         }
-        else if (sender is FrameworkElement { DataContext: ToolCard { Title: "GPA Calculator" } })
+        else if (card.Title == "GPA Calculator")
         {
             if (_gpaCalculatorWindow is null)
             {
@@ -434,9 +638,9 @@ public sealed partial class CategoryPage : Page
                 _gpaCalculatorWindow.Closed += GpaCalculatorWindow_Closed;
             }
 
-            _gpaCalculatorWindow.Activate();
+            OpenTool(_gpaCalculatorWindow);
         }
-        else if (sender is FrameworkElement { DataContext: ToolCard { Title: "Units Converter" } })
+        else if (card.Title == "Units Converter")
         {
             if (_unitsConverterWindow is null)
             {
@@ -444,9 +648,9 @@ public sealed partial class CategoryPage : Page
                 _unitsConverterWindow.Closed += UnitsConverterWindow_Closed;
             }
 
-            _unitsConverterWindow.Activate();
+            OpenTool(_unitsConverterWindow);
         }
-        else if (sender is FrameworkElement { DataContext: ToolCard { Title: "Radix (Base) Converter" } })
+        else if (card.Title == "Radix (Base) Converter")
         {
             if (_radixConverterWindow is null)
             {
@@ -454,9 +658,9 @@ public sealed partial class CategoryPage : Page
                 _radixConverterWindow.Closed += RadixConverterWindow_Closed;
             }
 
-            _radixConverterWindow.Activate();
+            OpenTool(_radixConverterWindow);
         }
-        else if (sender is FrameworkElement { DataContext: ToolCard { Title: "NEET Score calculator" } })
+        else if (card.Title == "NEET Score Calculator")
         {
             if (_neetScoreCalculatorWindow is null)
             {
@@ -464,9 +668,9 @@ public sealed partial class CategoryPage : Page
                 _neetScoreCalculatorWindow.Closed += NeetScoreCalculatorWindow_Closed;
             }
 
-            _neetScoreCalculatorWindow.Activate();
+            OpenTool(_neetScoreCalculatorWindow);
         }
-        else if (sender is FrameworkElement { DataContext: ToolCard { Title: "Indian history timeline" } })
+        else if (card.Title == "Indian History Timeline")
         {
             if (_indianHistoryTimelineWindow is null)
             {
@@ -474,9 +678,9 @@ public sealed partial class CategoryPage : Page
                 _indianHistoryTimelineWindow.Closed += IndianHistoryTimelineWindow_Closed;
             }
 
-            _indianHistoryTimelineWindow.Activate();
+            OpenTool(_indianHistoryTimelineWindow);
         }
-        else if (sender is FrameworkElement { DataContext: ToolCard { Title: "ISRO and Space mission timeline" } })
+        else if (card.Title == "ISRO And Space Mission Timeline")
         {
             if (_spaceMissionTimelineWindow is null)
             {
@@ -484,9 +688,9 @@ public sealed partial class CategoryPage : Page
                 _spaceMissionTimelineWindow.Closed += SpaceMissionTimelineWindow_Closed;
             }
 
-            _spaceMissionTimelineWindow.Activate();
+            OpenTool(_spaceMissionTimelineWindow);
         }
-        else if (sender is FrameworkElement { DataContext: ToolCard { Title: "Electricity cost estimator" } })
+        else if (card.Title == "Electricity Cost Estimator")
         {
             if (_electricityCostEstimatorWindow is null)
             {
@@ -494,9 +698,9 @@ public sealed partial class CategoryPage : Page
                 _electricityCostEstimatorWindow.Closed += ElectricityCostEstimatorWindow_Closed;
             }
 
-            _electricityCostEstimatorWindow.Activate();
+            OpenTool(_electricityCostEstimatorWindow);
         }
-        else if (sender is FrameworkElement { DataContext: ToolCard { Title: "Fuel cost calculator" } })
+        else if (card.Title == "Fuel Cost Calculator")
         {
             if (_fuelCostCalculatorWindow is null)
             {
@@ -504,9 +708,9 @@ public sealed partial class CategoryPage : Page
                 _fuelCostCalculatorWindow.Closed += FuelCostCalculatorWindow_Closed;
             }
 
-            _fuelCostCalculatorWindow.Activate();
+            OpenTool(_fuelCostCalculatorWindow);
         }
-        else if (sender is FrameworkElement { DataContext: ToolCard { Title: "Solar panel output estimator" } })
+        else if (card.Title == "Solar Panel Output Estimator")
         {
             if (_solarPanelOutputEstimatorWindow is null)
             {
@@ -514,9 +718,9 @@ public sealed partial class CategoryPage : Page
                 _solarPanelOutputEstimatorWindow.Closed += SolarPanelOutputEstimatorWindow_Closed;
             }
 
-            _solarPanelOutputEstimatorWindow.Activate();
+            OpenTool(_solarPanelOutputEstimatorWindow);
         }
-        else if (sender is FrameworkElement { DataContext: ToolCard { Title: "Vikram Samvat converter" } })
+        else if (card.Title == "Vikram Samvat Converter")
         {
             if (_vikramSamvatConverterWindow is null)
             {
@@ -524,9 +728,9 @@ public sealed partial class CategoryPage : Page
                 _vikramSamvatConverterWindow.Closed += VikramSamvatConverterWindow_Closed;
             }
 
-            _vikramSamvatConverterWindow.Activate();
+            OpenTool(_vikramSamvatConverterWindow);
         }
-        else if (sender is FrameworkElement { DataContext: ToolCard { Title: "Cooking randomiser" } })
+        else if (card.Title == "Cooking Randomiser")
         {
             if (_cookingRandomiserWindow is null)
             {
@@ -534,9 +738,9 @@ public sealed partial class CategoryPage : Page
                 _cookingRandomiserWindow.Closed += CookingRandomiserWindow_Closed;
             }
 
-            _cookingRandomiserWindow.Activate();
+            OpenTool(_cookingRandomiserWindow);
         }
-        else if (sender is FrameworkElement { DataContext: ToolCard { Title: "Trip Packing checklist" } })
+        else if (card.Title == "Trip Packing Checklist")
         {
             if (_tripPackingChecklistWindow is null)
             {
@@ -544,9 +748,9 @@ public sealed partial class CategoryPage : Page
                 _tripPackingChecklistWindow.Closed += TripPackingChecklistWindow_Closed;
             }
 
-            _tripPackingChecklistWindow.Activate();
+            OpenTool(_tripPackingChecklistWindow);
         }
-        else if (sender is FrameworkElement { DataContext: ToolCard { Title: "Vaccination Reminder (India)" } })
+        else if (card.Title == "Vaccination Tracker")
         {
             if (_vaccinationReminderWindow is null)
             {
@@ -554,9 +758,9 @@ public sealed partial class CategoryPage : Page
                 _vaccinationReminderWindow.Closed += VaccinationReminderWindow_Closed;
             }
 
-            _vaccinationReminderWindow.Activate();
+            OpenTool(_vaccinationReminderWindow);
         }
-        else if (sender is FrameworkElement { DataContext: ToolCard { Title: "Appliance Warranty Tracker" } })
+        else if (card.Title == "Appliance Warranty Tracker")
         {
             if (_applianceWarrantyTrackerWindow is null)
             {
@@ -564,9 +768,19 @@ public sealed partial class CategoryPage : Page
                 _applianceWarrantyTrackerWindow.Closed += ApplianceWarrantyTrackerWindow_Closed;
             }
 
-            _applianceWarrantyTrackerWindow.Activate();
+            OpenTool(_applianceWarrantyTrackerWindow);
         }
-        else if (sender is FrameworkElement { DataContext: ToolCard { Title: "Nakshatra calculator" } })
+        else if (card.Title == "Subscription Tracker")
+        {
+            if (_subscriptionTrackerWindow is null)
+            {
+                _subscriptionTrackerWindow = new SubscriptionTrackerWindow();
+                _subscriptionTrackerWindow.Closed += SubscriptionTrackerWindow_Closed;
+            }
+
+            OpenTool(_subscriptionTrackerWindow);
+        }
+        else if (card.Title == "Nakshatra Calculator")
         {
             if (_nakshatraCalculatorWindow is null)
             {
@@ -574,9 +788,9 @@ public sealed partial class CategoryPage : Page
                 _nakshatraCalculatorWindow.Closed += NakshatraCalculatorWindow_Closed;
             }
 
-            _nakshatraCalculatorWindow.Activate();
+            OpenTool(_nakshatraCalculatorWindow);
         }
-        else if (sender is FrameworkElement { DataContext: ToolCard { Title: "Room area & volume calculator" } })
+        else if (card.Title == "Room Area & Volume Calculator")
         {
             if (_roomAreaVolumeCalculatorWindow is null)
             {
@@ -584,7 +798,7 @@ public sealed partial class CategoryPage : Page
                 _roomAreaVolumeCalculatorWindow.Closed += RoomAreaVolumeCalculatorWindow_Closed;
             }
 
-            _roomAreaVolumeCalculatorWindow.Activate();
+            OpenTool(_roomAreaVolumeCalculatorWindow);
         }
     }
 
@@ -654,6 +868,9 @@ public sealed partial class CategoryPage : Page
     private void ApplianceWarrantyTrackerWindow_Closed(object sender, WindowEventArgs e) =>
         _applianceWarrantyTrackerWindow = null;
 
+    private void SubscriptionTrackerWindow_Closed(object sender, WindowEventArgs e) =>
+        _subscriptionTrackerWindow = null;
+
     private void NakshatraCalculatorWindow_Closed(object sender, WindowEventArgs e) =>
         _nakshatraCalculatorWindow = null;
 
@@ -708,35 +925,6 @@ public sealed partial class CategoryPage : Page
     private void BusinessFormatValidatorWindow_Closed(object sender, WindowEventArgs e) =>
         _businessFormatValidatorWindow = null;
 
-    private void ToolCard_Tapped(object sender, TappedRoutedEventArgs e)
-    {
-        ToolCard_Click(sender, e);
-    }
-
-    private void KubernetesCard_Tapped(object sender, TappedRoutedEventArgs e)
-    {
-        _kubernetesCalculatorWindow ??= new KubernetesResourceCalculatorWindow();
-        _kubernetesCalculatorWindow.Activate();
-    }
-
-    private void ToolCard_PointerEntered(object sender, PointerRoutedEventArgs e)
-    {
-        if (sender is Border border)
-        {
-            border.Background = (SolidColorBrush)Resources["CategoryCardHoverBrush"];
-        }
-    }
-
-    private void ToolCard_PointerExited(object sender, PointerRoutedEventArgs e)
-    {
-        if (sender is Border border)
-        {
-            border.Background = (SolidColorBrush)Resources[border.Tag as string == "SubCard"
-                ? "CategorySubCardBackgroundBrush"
-                : "CategoryCardBackgroundBrush"];
-        }
-    }
-
     private void ExchangeFormats_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { DataContext: ToolCard card })
@@ -745,60 +933,98 @@ public sealed partial class CategoryPage : Page
         }
     }
 
+    private void StarButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: ToolCard card })
+            return;
+
+        card.IsStarred = !card.IsStarred;
+        if (card.IsStarred)
+            _home.Add(card);
+        else
+            _home.Remove(card);
+
+        if (!HasStars && _views.TryGetValue("Home", out var home) && home == _activeView)
+            EmptyState.Visibility = Visibility.Visible;
+
+        _preferences.Stars.Clear();
+        _preferences.Stars.AddRange(_home.Select(c => c.Title));
+        SavePreferences();
+    }
+
     private void PinButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: ToolCard card })
-        {
             return;
-        }
 
+        if (card.IsPinned)
+            Unpin(card);
+        else
+        {
+            ShowWidget(card, null);
+            SavePreferences();
+        }
+    }
+
+    private void ShowWidget(ToolCard card, DesktopPosition? position)
+    {
         var widget = new PinnedToolWidgetWindow(card);
-        _pinnedWidgets.Add(widget);
-        widget.Closed += (_, _) => _pinnedWidgets.Remove(widget);
-        widget.Activate();
-    }
-
-    private async void InfoButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { DataContext: ToolCard card })
+        _widgets.Add(card, widget);
+        card.IsPinned = true;
+        widget.OpenRequested += () => ToolWindowLayout.LaunchFrom(widget, () => OpenCard(card));
+        widget.UnpinRequested += () => Unpin(card);
+        widget.PositionChanged += point =>
         {
-            return;
-        }
-
-        var dialog = new ContentDialog
-        {
-            Title = card.Title,
-            Content = card.Description,
-            CloseButtonText = "Close",
-            XamlRoot = XamlRoot
+            if (_preferences.Pins.ContainsKey(card.Title))
+            {
+                _preferences.Pins[card.Title] = point;
+                SavePreferences();
+            }
         };
-
-        await dialog.ShowAsync();
+        widget.Closed += (_, _) =>
+        {
+            _widgets.Remove(card);
+            // The title-bar X dismisses this window for the session. Unpin removes it permanently.
+            if (!HasWidgets)
+                LastWidgetClosed?.Invoke();
+        };
+        widget.ShowCard(position, _widgets.Values.Where(w => w != widget));
+        var point = widget.AppWindow.Position;
+        _preferences.Pins[card.Title] = new(point.X, point.Y);
     }
 
-    public static Visibility ConverterVisibility(bool isConverter) =>
-        isConverter ? Visibility.Visible : Visibility.Collapsed;
-
-    public static Visibility StandardCardVisibility(bool isConverter, bool isKubernetesCalculator) =>
-        isConverter || isKubernetesCalculator ? Visibility.Collapsed : Visibility.Visible;
-
-    public static Visibility KubernetesVisibility(bool isKubernetesCalculator) =>
-        isKubernetesCalculator ? Visibility.Visible : Visibility.Collapsed;
-
-    private void SetCategoryCardColors(string category)
+    private void Unpin(ToolCard card)
     {
-        var color = CategoryColorPalette.GetColor(category);
-        ((SolidColorBrush)Resources["CategoryCardBackgroundBrush"]).Color = CategoryColorPalette.Lighten(color, 0.82);
-        ((SolidColorBrush)Resources["CategorySubCardBackgroundBrush"]).Color = CategoryColorPalette.Lighten(color, 0.9);
-        ((SolidColorBrush)Resources["CategoryCardHoverBrush"]).Color = CategoryColorPalette.Lighten(color, 0.78);
-        ((SolidColorBrush)Resources["CategoryCardAccentBrush"]).Color = color;
-        ((SolidColorBrush)Resources["CategoryCardAccentDepthBrush"]).Color = CategoryColorPalette.Darken(color, 0.18);
+        _preferences.Pins.Remove(card.Title);
+        card.IsPinned = false;
+        if (_widgets.TryGetValue(card, out var widget))
+            widget.Close();
+        SavePreferences();
     }
 
-    private static IReadOnlyList<ToolCard> GetCards(string category)
+    private void SavePreferences()
     {
-        return category switch
+        try
+        {
+            _preferences.Save(_preferencesPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (IsLoaded)
+            {
+                SaveError.Message = "Could not save your settings and card preferences.";
+                SaveError.ShowForAction();
+            }
+        }
+    }
+
+    private IReadOnlyList<ToolCard> GetCards(string category)
     {
+        if (_catalog.TryGetValue(category, out var cached))
+            return cached;
+
+        var cards = category switch
+        {
             "Family" => FamilyToolCatalog.GetCards(),
             "Health" => HealthToolCatalog.GetCards(),
             "Finance" => FinanceToolCatalog.GetCards(),
@@ -808,9 +1034,17 @@ public sealed partial class CategoryPage : Page
             "Business" => BusinessToolCatalog.GetCards(),
             _ => Array.Empty<ToolCard>()
         };
+
+        // Search combines categories, so each card carries its own accent into the tool window.
+        var color = CategoryColorPalette.GetColor(category);
+        foreach (var card in cards)
+            card.AccentBrush.Color = color;
+
+        _catalog.Add(category, cards);
+        return cards;
     }
 
-    private static IReadOnlyList<ToolCard> GetAllCards()
+    private ToolCard[] GetAllCards()
     {
         return new[] { "Family", "Health", "Finance", "Utility", "Education", "Technology", "Business" }
             .SelectMany(GetCards)

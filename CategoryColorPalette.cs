@@ -6,12 +6,13 @@ public static class CategoryColorPalette
 {
     public static Color GetColor(string category) => category switch
     {
-        "Family" => Color.FromArgb(255, 40, 96, 118),
-        "Health" => Color.FromArgb(255, 163, 98, 93),
-        "Finance" => Color.FromArgb(255, 127, 121, 147),
-        "Utility" => Color.FromArgb(255, 192, 87, 128),
-        "Education" => Color.FromArgb(255, 98, 134, 108),
-        "Technology" => Color.FromArgb(255, 177, 168, 134),
+        "Home" => Color.FromArgb(255, 0x36, 0x53, 0x73),
+        "Family" => Color.FromArgb(255, 0x58, 0x7A, 0x84),
+        "Health" => Color.FromArgb(255, 0xB2, 0x59, 0x62),
+        "Finance" => Color.FromArgb(255, 0x64, 0x73, 0xA0),
+        "Utility" => Color.FromArgb(255, 0xA8, 0x6D, 0x2D),
+        "Education" => Color.FromArgb(255, 0x7D, 0x6D, 0x98),
+        "Technology" => Color.FromArgb(255, 0x51, 0x80, 0x59),
         "Business" => Color.FromArgb(255, 92, 104, 120),
         _ => Color.FromArgb(255, 128, 0, 32)
     };

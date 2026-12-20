@@ -1,7 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System.Globalization;
-using Windows.Graphics;
 
 namespace Tools365.Education.UnitsConverter;
 
@@ -73,7 +72,7 @@ public sealed partial class UnitsConverterWindow : Window
     public UnitsConverterWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(760, 430));
+        ToolWindowLayout.Initialize(this, 760, 430);
 
         if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
         {
@@ -163,6 +162,13 @@ public sealed partial class UnitsConverterWindow : Window
 
     private sealed record UnitDefinition(string Name, double Factor, double Offset = 0)
     {
-        public string Symbol => Name[..Name.LastIndexOf('(')].Trim();
+        public string Symbol
+        {
+            get
+            {
+                int start = Name.LastIndexOf('(');
+                return start >= 0 && Name.EndsWith(')') ? Name[(start + 1)..^1] : Name;
+            }
+        }
     }
 }

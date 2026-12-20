@@ -13,8 +13,12 @@ namespace Tools365;
 public sealed partial class MainWindow : Window
 {
     private readonly Dictionary<string, NavigationBrushSet> _navigationBrushes = new();
-    private string _selectedCategory = "Family";
+    private readonly Stack<ToggleButton> _history = new();
+    private ToggleButton _selectedButton;
     private bool _isResettingSearch;
+    private bool _searchQueued;
+    private IEnumerable<ToggleButton> NavigationButtons =>
+        CategoryButtons.Children.OfType<ToggleButton>().Prepend(HomeButton);
 
     public MainWindow()
     {
@@ -26,59 +30,126 @@ public sealed partial class MainWindow : Window
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         AppWindow.SetIcon("Assets/AppIcon.ico");
 
-        SetActiveNavigationButton(FamilyButton);
-        NavFrame.Navigate(typeof(CategoryPage), "Family");
+        StartOnHomeBox.IsChecked = Categories.StartOnHome;
+        var themeOption = Categories.PreferredTheme switch
+        {
+            ThemePreference.Light => LightOption,
+            ThemePreference.Dark => DarkOption,
+            _ => SystemOption
+        };
+        themeOption.IsChecked = true;
+        ToolWindowLayout.SetTheme(Categories.PreferredTheme);
+        SystemOption.Checked += Theme_Checked;
+        LightOption.Checked += Theme_Checked;
+        DarkOption.Checked += Theme_Checked;
+        ToolWindowLayout.SetBackdrop(Categories.UseAcrylic);
+        ToolWindowLayout.RegisterBackdrop(this);
+        (Categories.UseAcrylic ? AcrylicOption : MicaOption).IsChecked = true;
+        MicaOption.Checked += Backdrop_Checked;
+        AcrylicOption.Checked += Backdrop_Checked;
+        _selectedButton = Categories.StartOnHome && Categories.HasStars ? HomeButton : FamilyButton;
+        ShowCategory(_selectedButton);
+
+        AppWindow.Closing += (_, args) =>
+        {
+            if (Categories.HasWidgets)
+            {
+                args.Cancel = true;
+                AppWindow.Hide();
+            }
+        };
+        Categories.LastWidgetClosed += () =>
+        {
+            if (!AppWindow.IsVisible)
+                DispatcherQueue.TryEnqueue(Close);
+        };
+        Closed += (_, _) => Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().UnregisterKey();
     }
 
     private void TitleBar_BackRequested(TitleBar sender, object args)
     {
-        NavFrame.GoBack();
+        if (Categories.IsGlobalSearch)
+        {
+            ClearSearch();
+            ShowCategory(_selectedButton);
+        }
+        else if (_history.TryPop(out var previous))
+        {
+            ShowCategory(previous);
+        }
+    }
+
+    private void ClearSearch()
+    {
+        if (GlobalSearchBox.Text.Length == 0)
+            return;
+        _isResettingSearch = true;
+        GlobalSearchBox.Text = string.Empty;
+        _isResettingSearch = false;
     }
 
     private void CategoryButton_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is ToggleButton button && button.Tag is string category)
+        if (sender is ToggleButton button)
         {
-            _selectedCategory = category;
-            _isResettingSearch = true;
-            GlobalSearchBox.Text = string.Empty;
-            _isResettingSearch = false;
-            SetActiveNavigationButton(button);
-            NavFrame.Navigate(typeof(CategoryPage), category);
+            ClearSearch();
+            if (button != _selectedButton)
+                _history.Push(_selectedButton);
+            ShowCategory(button);
         }
     }
 
-    private void GlobalSearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    private void ShowCategory(ToggleButton button)
+    {
+        if (_selectedButton != button)
+        {
+            _selectedButton.IsChecked = false;
+            Canvas.SetZIndex(_selectedButton, 0);
+            _selectedButton.Shadow = null;
+        }
+        _selectedButton = button;
+        button.IsChecked = true;
+        Canvas.SetZIndex(button, 1);
+        button.Shadow = (ThemeShadow)RootGrid.Resources["NavigationPillShadow"];
+        AppTitleBar.IsBackButtonVisible = _history.Count > 0;
+        Categories.ShowCategory((string)button.Tag);
+    }
+
+    private void GlobalSearchBox_TextChanged(object sender, TextChangedEventArgs args)
     {
         if (_isResettingSearch)
         {
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(sender.Text))
+        if (string.IsNullOrWhiteSpace(GlobalSearchBox.Text))
         {
-            if (NavFrame.Content is CategoryPage { IsGlobalSearch: true })
-            {
-                NavFrame.Navigate(typeof(CategoryPage), _selectedCategory);
-            }
-
+            if (Categories.IsGlobalSearch)
+                ShowCategory(_selectedButton);
             return;
         }
 
-        if (NavFrame.Content is not CategoryPage { IsGlobalSearch: true } page)
-        {
-            NavFrame.Navigate(typeof(CategoryPage), "GlobalSearch");
-            page = (CategoryPage)NavFrame.Content;
-        }
+        // Coalesce queued edits (including paste and IME updates) before
+        // creating any card visuals. Clearing search cancels pending work.
+        if (!_searchQueued)
+            _searchQueued = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, ApplySearch);
+    }
 
-        page.UpdateGlobalSearch(sender.Text, _selectedCategory);
+    private void ApplySearch()
+    {
+        _searchQueued = false;
+        var query = GlobalSearchBox.Text.Trim();
+        if (query.Length == 0)
+            return;
+        AppTitleBar.IsBackButtonVisible = true;
+        Categories.UpdateGlobalSearch(query);
     }
 
     private void CategoryButton_PointerEntered(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
     {
         if (sender is ToggleButton button)
         {
-            SetNavigationButtonVisual(button, button.IsChecked == true, isHovered: true);
+            button.Background = _navigationBrushes[(string)button.Tag].Hover;
         }
     }
 
@@ -86,69 +157,69 @@ public sealed partial class MainWindow : Window
     {
         if (sender is ToggleButton button)
         {
-            SetNavigationButtonVisual(button, button.IsChecked == true, isHovered: false);
+            button.Background = _navigationBrushes[(string)button.Tag].Fill;
         }
     }
 
-    private void SetActiveNavigationButton(ToggleButton activeButton)
+    private void CategoryViewport_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        var buttons = new[]
-        {
-            FamilyButton,
-            HealthButton,
-            FinanceButton,
-            UtilityButton,
-            EducationButton,
-            TechnologyButton,
-            BusinessButton
-        };
-
-        foreach (var button in buttons)
-        {
-            var isActive = button == activeButton;
-            button.IsChecked = isActive;
-            SetNavigationButtonVisual(button, isActive, button.IsPointerOver);
-        }
-    }
-
-    private void SetNavigationButtonVisual(ToggleButton button, bool isActive, bool isHovered)
-    {
-        var brushSet = _navigationBrushes[button.Tag as string ?? string.Empty];
-        var activeBrush = isHovered ? brushSet.ActiveHover : brushSet.Active;
-        var inactiveBrush = isHovered ? brushSet.InactiveHover : GetNavigationBrush("NavigationPillInactiveBrush");
-
-        button.Background = isActive ? activeBrush : inactiveBrush;
-        button.Foreground = isActive
-            ? GetNavigationBrush("NavigationPillActiveForegroundBrush")
-            : GetNavigationBrush("NavigationPillInactiveForegroundBrush");
-        button.BorderBrush = isActive
-            ? activeBrush
-            : GetNavigationBrush("NavigationPillInactiveBrush");
-        button.BorderThickness = isActive ? new Thickness(1.5) : new Thickness(0);
-        button.Shadow = isActive
-            ? (ThemeShadow)RootGrid.Resources["NavigationPillActiveShadow"]
+        // Keep the same shadow as Home. Only clip horizontally when the row overflows.
+        CategoryScroller.Clip = CategoryButtons.ActualWidth > CategoryScroller.ActualWidth
+            ? new RectangleGeometry
+            {
+                Rect = new Windows.Foundation.Rect(0, -100, CategoryScroller.ActualWidth, CategoryScroller.ActualHeight + 200)
+            }
             : null;
     }
 
-    private Microsoft.UI.Xaml.Media.Brush GetNavigationBrush(string key)
+    private void Theme_Checked(object sender, RoutedEventArgs e)
     {
-        return (Microsoft.UI.Xaml.Media.Brush)RootGrid.Resources[key];
+        var theme = ReferenceEquals(sender, DarkOption) ? ThemePreference.Dark
+            : ReferenceEquals(sender, LightOption) ? ThemePreference.Light : ThemePreference.System;
+        ToolWindowLayout.SetTheme(theme);
+        Categories.PreferredTheme = theme;
+    }
+
+    private void Backdrop_Checked(object sender, RoutedEventArgs e)
+    {
+        bool useAcrylic = ReferenceEquals(sender, AcrylicOption);
+        ToolWindowLayout.SetBackdrop(useAcrylic);
+        Categories.UseAcrylic = useAcrylic;
+    }
+
+    private void StartOnHome_Click(object sender, RoutedEventArgs e) =>
+        Categories.StartOnHome = StartOnHomeBox.IsChecked == true;
+
+    private void Navigation_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        HomeLabel.Visibility = e.NewSize.Width < 580 ? Visibility.Collapsed : Visibility.Visible;
+        double remaining = e.NewSize.Width - CategoryButtons.DesiredSize.Width - HomeButton.DesiredSize.Width
+            - 2 * ((Grid)sender).ColumnSpacing - SettingsButton.Width - 8;
+        bool compact = remaining < 160;
+        if (!compact)
+        {
+            if (SearchFlyout.IsOpen)
+                SearchFlyout.Hide();
+            WideSearch.Width = Math.Min(240, remaining);
+        }
+        WideSearch.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        CompactSearchButton.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void InitializeNavigationBrushes()
     {
-        foreach (var category in new[] { "Family", "Health", "Finance", "Utility", "Education", "Technology", "Business" })
+        foreach (var button in NavigationButtons)
         {
+            var category = (string)button.Tag;
             var color = CategoryColorPalette.GetColor(category);
             _navigationBrushes[category] = new NavigationBrushSet(
                 new SolidColorBrush(color),
-                new SolidColorBrush(CategoryColorPalette.Lighten(color, 0.15)),
-                new SolidColorBrush(CategoryColorPalette.Lighten(color, 0.78)));
+                new SolidColorBrush(CategoryColorPalette.Darken(color, 0.08)));
+            button.Background = _navigationBrushes[category].Fill;
         }
     }
 
     private sealed record NavigationBrushSet(
-        SolidColorBrush Active,
-        SolidColorBrush ActiveHover,
-        SolidColorBrush InactiveHover);
+        SolidColorBrush Fill,
+        SolidColorBrush Hover);
 }

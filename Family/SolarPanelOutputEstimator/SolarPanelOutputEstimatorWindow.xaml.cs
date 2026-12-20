@@ -1,6 +1,5 @@
 using Microsoft.UI.Xaml;
 using System.Globalization;
-using Windows.Graphics;
 
 namespace Tools365.Family.SolarPanelOutputEstimator;
 
@@ -12,7 +11,7 @@ public sealed partial class SolarPanelOutputEstimatorWindow : Window
     public SolarPanelOutputEstimatorWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(820, 700));
+        ToolWindowLayout.Initialize(this, 820, 700);
 
         if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
         {
@@ -71,7 +70,7 @@ public sealed partial class SolarPanelOutputEstimatorWindow : Window
     {
         ValidationBar.Title = "Check the inputs";
         ValidationBar.Message = message;
-        ValidationBar.IsOpen = true;
+        ValidationBar.ShowForAction();
     }
 
     private static bool TryGetPositiveValue(double value, out double result)

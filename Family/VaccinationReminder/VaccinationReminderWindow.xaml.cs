@@ -2,16 +2,14 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System.IO;
 using System.Text.Json;
-using Windows.Graphics;
-using Windows.Storage;
 
 namespace Tools365.Family.VaccinationReminder;
 
 public sealed partial class VaccinationReminderWindow : Window
 {
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private bool _closed;
     private readonly string _statePath = Path.Combine(
-        ApplicationData.Current.LocalFolder.Path,
+        TrackerJsonContext.StorageDirectory,
         "vaccination-reminder-india.json");
     private readonly VaccinationReminderState _state = new();
     private bool _isLoading = true;
@@ -23,18 +21,20 @@ public sealed partial class VaccinationReminderWindow : Window
     public VaccinationReminderWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(820, 860));
+        ToolWindowLayout.Initialize(this, 820, 860);
+        Closed += (_, _) => _closed = true;
+        ChildDateOfBirthPicker.IsEnabled = JeEndemicAreaSwitch.IsEnabled = false;
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
         try
         {
-            if (File.Exists(_statePath))
+            var savedState = await TrackerJsonContext.LoadAsync(_statePath, TrackerJsonContext.Default.VaccinationReminderState);
+            if (_closed)
+                return;
+            if (savedState is not null)
             {
-                var json = await File.ReadAllTextAsync(_statePath);
-                var savedState = JsonSerializer.Deserialize<VaccinationReminderState>(json, JsonOptions)
-                    ?? throw new JsonException("The saved vaccination profile is empty.");
                 _state.ChildDateOfBirth = savedState.ChildDateOfBirth;
                 _state.IsJeEndemicArea = savedState.IsJeEndemicArea;
                 _state.AdministeredDates = savedState.AdministeredDates ?? new Dictionary<string, DateOnly>();
@@ -46,6 +46,7 @@ public sealed partial class VaccinationReminderWindow : Window
                 ? null
                 : new DateTimeOffset(_state.ChildDateOfBirth.Value.ToDateTime(TimeOnly.MinValue));
             JeEndemicAreaSwitch.IsOn = _state.IsJeEndemicArea;
+            ChildDateOfBirthPicker.IsEnabled = JeEndemicAreaSwitch.IsEnabled = true;
             _isLoading = false;
             RefreshSchedule();
         }
@@ -141,13 +142,10 @@ public sealed partial class VaccinationReminderWindow : Window
 
     private void RefreshSchedule()
     {
+        BirthDateHint.Visibility = _state.ChildDateOfBirth is null ? Visibility.Visible : Visibility.Collapsed;
         if (_state.ChildDateOfBirth is null)
         {
             SchedulePanel.Visibility = Visibility.Collapsed;
-            StatusBar.Title = "Add the child's date of birth";
-            StatusBar.Message = "Choose a date of birth to see estimated dose dates and reminders.";
-            StatusBar.Severity = InfoBarSeverity.Informational;
-            StatusBar.IsOpen = true;
             return;
         }
 
@@ -184,7 +182,7 @@ public sealed partial class VaccinationReminderWindow : Window
         {
             _isUpdatingSchedule = false;
         }
-        SchedulePanel.Visibility = Visibility.Visible;
+        ToolWindowLayout.ShowResults(SchedulePanel);
         StatusBar.IsOpen = false;
     }
 
@@ -192,12 +190,12 @@ public sealed partial class VaccinationReminderWindow : Window
     {
         try
         {
-            var json = JsonSerializer.Serialize(_state, JsonOptions);
+            var json = JsonSerializer.Serialize(_state, TrackerJsonContext.Default.VaccinationReminderState);
             await File.WriteAllTextAsync(_statePath, json);
             StatusBar.Title = "Saved on this device";
             StatusBar.Message = "The vaccination profile and dose records were saved locally.";
             StatusBar.Severity = InfoBarSeverity.Success;
-            StatusBar.IsOpen = true;
+            StatusBar.ShowForAction();
         }
         catch (IOException ex)
         {
@@ -211,6 +209,8 @@ public sealed partial class VaccinationReminderWindow : Window
 
     private void ShowStorageError(Exception exception)
     {
+        if (_closed)
+            return;
         _storageReady = false;
         _isLoading = false;
         ChildDateOfBirthPicker.IsEnabled = false;
@@ -219,6 +219,6 @@ public sealed partial class VaccinationReminderWindow : Window
         StatusBar.Title = "Unable to load or save vaccination records";
         StatusBar.Message = exception.Message;
         StatusBar.Severity = InfoBarSeverity.Error;
-        StatusBar.IsOpen = true;
+        StatusBar.ShowForAction();
     }
 }

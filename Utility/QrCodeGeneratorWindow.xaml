@@ -1,0 +1,33 @@
+<Window x:Class="Tools365.Utility.QrCodeGeneratorWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="QR Code Generator">
+    <Grid>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <Grid Style="{StaticResource CalculatorLayoutStyle}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <StackPanel Spacing="4">
+                    <TextBlock Style="{StaticResource ToolHeadingStyle}" Text="QR Code Generator" />
+                    <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        TextWrapping="Wrap" Text="Create a scannable PNG from text or a link. Your content stays on this device." />
+                </StackPanel>
+                <TextBox Grid.Row="1" x:Name="InputBox" Header="Text or URL" PlaceholderText="https://example.com" AcceptsReturn="True" TextWrapping="Wrap" Height="96" TextChanged="Changed" />
+                <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="12">
+                    <Button Style="{StaticResource ToolAccentButtonStyle}" Content="Generate QR code" Click="Generate" />
+                    <Button x:Name="SaveButton" Content="Save PNG" Click="Save" IsEnabled="False" />
+                </StackPanel>
+                <Border Grid.Row="3" x:Name="ResultPanel" Style="{StaticResource FinanceResultStyle}" Visibility="Collapsed">
+                    <StackPanel Spacing="8">
+                        <Image x:Name="Preview" Height="300" Stretch="Uniform" AutomationProperties.Name="QR code preview" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </ScrollViewer>
+        <InfoBar x:Name="ValidationBar" Style="{StaticResource FloatingInfoBarStyle}" Severity="Warning" />
+    </Grid>
+</Window>

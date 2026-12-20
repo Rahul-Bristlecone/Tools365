@@ -1,6 +1,5 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Windows.Graphics;
 
 namespace Tools365.Health.OvulationPeriodTracker;
 
@@ -9,7 +8,7 @@ public sealed partial class OvulationPeriodTrackerWindow : Window
     public OvulationPeriodTrackerWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(640, 700));
+        ToolWindowLayout.Initialize(this, 640, 700);
 
         if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
         {
@@ -80,7 +79,7 @@ public sealed partial class OvulationPeriodTrackerWindow : Window
     {
         ValidationBar.Title = "Check the inputs";
         ValidationBar.Message = message;
-        ValidationBar.IsOpen = true;
+        ValidationBar.ShowForAction();
     }
 
     private static bool TryGetWholeNumber(double value, int minimum, int maximum, out int result)

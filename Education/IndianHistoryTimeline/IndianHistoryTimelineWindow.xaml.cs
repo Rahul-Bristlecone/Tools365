@@ -1,7 +1,5 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using System.Collections.ObjectModel;
-using Windows.Graphics;
 
 namespace Tools365.Education.IndianHistoryTimeline;
 
@@ -65,12 +63,10 @@ public sealed partial class IndianHistoryTimelineWindow : Window
             "India's lunar mission achieved a soft landing near the Moon's south polar region, with the Vikram lander and Pragyan rover.")
     ];
 
-    public ObservableCollection<HistoryEvent> VisibleEvents { get; } = new();
-
     public IndianHistoryTimelineWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(900, 760));
+        ToolWindowLayout.Initialize(this, 900, 760);
 
         PeriodComboBox.ItemsSource = new[]
         {
@@ -82,7 +78,8 @@ public sealed partial class IndianHistoryTimelineWindow : Window
             "Modern India"
         };
         PeriodComboBox.SelectedIndex = 0;
-        UpdateEvents();
+        if (EventsList.ItemsSource is null)
+            UpdateEvents();
     }
 
     private void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) =>
@@ -104,11 +101,7 @@ public sealed partial class IndianHistoryTimelineWindow : Window
                  historyEvent.Period.Contains(query, StringComparison.OrdinalIgnoreCase)))
             .ToArray();
 
-        VisibleEvents.Clear();
-        foreach (var historyEvent in matches)
-        {
-            VisibleEvents.Add(historyEvent);
-        }
+        EventsList.ItemsSource = matches;
 
         ResultCountText.Text = matches.Length == 1 ? "1 event" : $"{matches.Length} events";
         EmptyStateText.Visibility = matches.Length == 0 ? Visibility.Visible : Visibility.Collapsed;

@@ -1,0 +1,83 @@
+<Window x:Class="Tools365.Utility.VehicleCostComparatorWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Petrol vs EV Cost Comparator">
+    <Grid>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <Grid Style="{StaticResource CalculatorLayoutStyle}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <StackPanel Spacing="4">
+                    <TextBlock Style="{StaticResource ToolHeadingStyle}" Text="Petrol vs EV Cost Comparator" />
+                    <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        TextWrapping="Wrap" Text="Compare the same monthly distance. Include maintenance or other recurring costs for each vehicle." />
+                </StackPanel>
+                <Grid Grid.Row="1" ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Style="{StaticResource FinanceResultStyle}" Margin="0">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Petrol" FontSize="18" FontWeight="SemiBold" />
+                            <TextBox x:Name="PetrolEfficiencyBox" Header="Efficiency (km/L)" MaxLength="12" />
+                            <TextBox x:Name="PetrolRateBox" Header="Petrol price (₹/L)" MaxLength="12" />
+                            <TextBox x:Name="PetrolOtherBox" Header="Other monthly costs (₹)" Text="0" MaxLength="12" />
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="1" Style="{StaticResource FinanceResultStyle}" Margin="0">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Electric vehicle" FontSize="18" FontWeight="SemiBold" />
+                            <TextBox x:Name="EvEfficiencyBox" Header="Efficiency (km/kWh)" MaxLength="12" />
+                            <TextBox x:Name="EvRateBox" Header="Charging rate (₹/kWh)" MaxLength="12" />
+                            <TextBox x:Name="EvOtherBox" Header="Other monthly costs (₹)" Text="0" MaxLength="12" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+                <Grid Grid.Row="2" ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="DistanceBox" Header="Monthly distance (km)" MaxLength="12" />
+                    <Button Grid.Column="1" Style="{StaticResource ToolAccentButtonStyle}" Content="Compare costs"
+                        Click="Calculate" MinHeight="{StaticResource FormFieldHeight}" VerticalAlignment="Bottom" />
+                </Grid>
+                <Border Grid.Row="3" x:Name="ResultPanel" Style="{StaticResource FinanceResultStyle}" Visibility="Collapsed">
+                    <StackPanel Spacing="8">
+                        <TextBlock x:Name="SavingsText" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="18" />
+                        <Grid ColumnSpacing="12" RowSpacing="6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Column="1" Text="Petrol" TextAlignment="Right" FontWeight="SemiBold" />
+                            <TextBlock Grid.Column="2" Text="EV" TextAlignment="Right" FontWeight="SemiBold" />
+                            <TextBlock Grid.Row="1" Text="Per km" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" x:Name="PetrolKmText" Style="{StaticResource FinanceValueStyle}" />
+                            <TextBlock Grid.Row="1" Grid.Column="2" x:Name="EvKmText" Style="{StaticResource FinanceValueStyle}" />
+                            <TextBlock Grid.Row="2" Text="Per month" />
+                            <TextBlock Grid.Row="2" Grid.Column="1" x:Name="PetrolMonthText" Style="{StaticResource FinanceValueStyle}" />
+                            <TextBlock Grid.Row="2" Grid.Column="2" x:Name="EvMonthText" Style="{StaticResource FinanceValueStyle}" />
+                            <TextBlock Grid.Row="3" Text="Per year" />
+                            <TextBlock Grid.Row="3" Grid.Column="1" x:Name="PetrolYearText" Style="{StaticResource FinanceValueStyle}" />
+                            <TextBlock Grid.Row="3" Grid.Column="2" x:Name="EvYearText" Style="{StaticResource FinanceValueStyle}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </ScrollViewer>
+        <InfoBar x:Name="ValidationBar" Style="{StaticResource FloatingInfoBarStyle}" Severity="Warning" />
+    </Grid>
+</Window>

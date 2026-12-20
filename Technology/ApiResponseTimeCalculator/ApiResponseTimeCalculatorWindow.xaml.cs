@@ -1,5 +1,4 @@
 using Microsoft.UI.Xaml;
-using Windows.Graphics;
 
 namespace Tools365.Technology.ApiResponseTimeCalculator;
 
@@ -8,7 +7,7 @@ public sealed partial class ApiResponseTimeCalculatorWindow : Window
     public ApiResponseTimeCalculatorWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(760, 780));
+        ToolWindowLayout.Initialize(this, 760, 780);
         SamplesBox.TextChanged += SamplesBox_TextChanged;
     }
 
@@ -18,7 +17,7 @@ public sealed partial class ApiResponseTimeCalculatorWindow : Window
         {
             ValidationBar.Title = "Check the response-time samples";
             ValidationBar.Message = error;
-            ValidationBar.IsOpen = true;
+            ValidationBar.ShowForAction();
             ClearResults();
             return;
         }

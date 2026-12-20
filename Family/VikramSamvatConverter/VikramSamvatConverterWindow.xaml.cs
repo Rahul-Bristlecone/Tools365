@@ -1,7 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System.Globalization;
-using Windows.Graphics;
 
 namespace Tools365.Family.VikramSamvatConverter;
 
@@ -26,7 +25,7 @@ public sealed partial class VikramSamvatConverterWindow : Window
     public VikramSamvatConverterWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(780, 700));
+        ToolWindowLayout.Initialize(this, 780, 700);
 
         if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
         {
@@ -128,6 +127,6 @@ public sealed partial class VikramSamvatConverterWindow : Window
     {
         ValidationBar.Title = "Check the inputs";
         ValidationBar.Message = message;
-        ValidationBar.IsOpen = true;
+        ValidationBar.ShowForAction();
     }
 }

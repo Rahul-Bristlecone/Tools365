@@ -25,7 +25,11 @@ internal static class PurchaseOrderBuilder
         DateTimeOffset? deliveryDate,
         string currencyCode,
         double taxRate,
-        IReadOnlyList<PurchaseOrderLine> lines)
+        IReadOnlyList<PurchaseOrderLine> lines,
+        PurchaseOrderFormat format = PurchaseOrderFormat.Text,
+        string senderId = "",
+        string recipientId = "",
+        bool testInterchange = false)
     {
         var number = purchaseOrderNumber.Trim();
         var vendor = supplier.Trim();
@@ -64,6 +68,7 @@ internal static class PurchaseOrderBuilder
             return Invalid("A purchase order must contain between 1 and 100 line items.");
         }
 
+        var items = new List<OrderItem>(lines.Count);
         decimal subtotal = 0;
         foreach (var line in lines)
         {
@@ -84,7 +89,13 @@ internal static class PurchaseOrderBuilder
 
             try
             {
-                subtotal += (decimal)line.Quantity * (decimal)line.UnitPrice;
+                var quantity = (decimal)line.Quantity;
+                var price = (decimal)line.UnitPrice;
+                if (quantity == 0 || (line.UnitPrice > 0 && price == 0))
+                    return Invalid("Quantity or price is too small to represent.");
+                var item = new OrderItem(line.Description.Trim(), quantity, price, quantity * price);
+                items.Add(item);
+                subtotal += item.LineTotal;
             }
             catch (OverflowException)
             {
@@ -112,39 +123,67 @@ internal static class PurchaseOrderBuilder
             return Invalid("The order total is too large to calculate.");
         }
 
-        var culture = GetCurrencyCulture(currencyCode);
+        var order = new PurchaseOrder(number, vendor, string.IsNullOrWhiteSpace(buyer) ? null : buyer.Trim(),
+            DateOnly.FromDateTime(orderDate.Value.Date),
+            deliveryDate.HasValue ? DateOnly.FromDateTime(deliveryDate.Value.Date) : null,
+            currencyCode, items, subtotal, (decimal)taxRate, taxAmount, total);
+        try
+        {
+            var document = format switch
+            {
+                PurchaseOrderFormat.Text => Summary(order),
+                PurchaseOrderFormat.Json => PurchaseOrderExport.Json(order),
+                PurchaseOrderFormat.Xml => PurchaseOrderExport.Xml(order),
+                PurchaseOrderFormat.Edifact => PurchaseOrderExport.Edifact(order, senderId.Trim(), recipientId.Trim()),
+                PurchaseOrderFormat.X12 => PurchaseOrderExport.X12(order, senderId.Trim(), recipientId.Trim(), testInterchange),
+                _ => throw new FormatException("Choose a supported output format.")
+            };
+            return new PurchaseOrderResult(document, subtotal, taxAmount, total);
+        }
+        catch (FormatException ex)
+        {
+            return Invalid(ex.Message);
+        }
+        catch (ArgumentException) when (format == PurchaseOrderFormat.Xml)
+        {
+            return Invalid("Remove characters that are not valid in XML.");
+        }
+    }
+
+    private static string Summary(PurchaseOrder order)
+    {
+        var culture = GetCurrencyCulture(order.Currency);
         var document = new StringBuilder();
         document.AppendLine("PURCHASE ORDER");
-        document.AppendLine($"PO number: {number}");
-        document.AppendLine($"Supplier: {vendor}");
-        if (!string.IsNullOrWhiteSpace(buyer))
+        document.AppendLine($"PO number: {order.PurchaseOrderNumber}");
+        document.AppendLine($"Supplier: {order.Supplier}");
+        if (order.Buyer != null)
         {
-            document.AppendLine($"Buyer: {buyer.Trim()}");
+            document.AppendLine($"Buyer: {order.Buyer}");
         }
 
-        document.AppendLine($"Order date: {orderDate.Value:yyyy-MM-dd}");
-        if (deliveryDate is not null)
+        document.AppendLine($"Order date: {order.OrderDate:yyyy-MM-dd}");
+        if (order.RequestedDeliveryDate is not null)
         {
-            document.AppendLine($"Requested delivery date: {deliveryDate.Value:yyyy-MM-dd}");
+            document.AppendLine($"Requested delivery date: {order.RequestedDeliveryDate.Value:yyyy-MM-dd}");
         }
 
         document.AppendLine();
         document.AppendLine("ITEMS");
         document.AppendLine("Description | Quantity | Unit price | Line total");
-        foreach (var line in lines)
+        foreach (var line in order.Items)
         {
-            var lineTotal = (decimal)line.Quantity * (decimal)line.UnitPrice;
             document.AppendLine(
-                $"{line.Description.Trim()} | {line.Quantity.ToString("0.##", CultureInfo.InvariantCulture)} | " +
-                $"{line.UnitPrice.ToString("N2", culture)} | {lineTotal.ToString("N2", culture)}");
+                $"{line.Description} | {line.Quantity.ToString("0.##", CultureInfo.InvariantCulture)} | " +
+                $"{line.UnitPrice.ToString("N2", culture)} | {line.LineTotal.ToString("N2", culture)}");
         }
 
         document.AppendLine();
-        document.AppendLine($"Subtotal: {subtotal.ToString("N2", culture)} {currencyCode}");
-        document.AppendLine($"Tax ({taxRate.ToString("0.##", CultureInfo.InvariantCulture)}%): {taxAmount.ToString("N2", culture)} {currencyCode}");
-        document.AppendLine($"TOTAL: {total.ToString("N2", culture)} {currencyCode}");
+        document.AppendLine($"Subtotal: {order.Subtotal.ToString("N2", culture)} {order.Currency}");
+        document.AppendLine($"Tax ({order.TaxRate.ToString("0.##", CultureInfo.InvariantCulture)}%): {order.TaxAmount.ToString("N2", culture)} {order.Currency}");
+        document.AppendLine($"TOTAL: {order.Total.ToString("N2", culture)} {order.Currency}");
 
-        return new PurchaseOrderResult(document.ToString(), subtotal, taxAmount, total);
+        return document.ToString();
     }
 
     private static CultureInfo GetCurrencyCulture(string currencyCode) =>

@@ -1,5 +1,4 @@
 using Microsoft.UI.Xaml;
-using Windows.Graphics;
 
 namespace Tools365.Business.FormatValidator;
 
@@ -8,7 +7,7 @@ public sealed partial class BusinessFormatValidatorWindow : Window
     public BusinessFormatValidatorWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(640, 800));
+        ToolWindowLayout.Initialize(this, 640, 800);
     }
 
     private void ValidateButton_Click(object sender, RoutedEventArgs e)

@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Window
+    x:Class="Tools365.Family.SubscriptionTracker.SubscriptionTrackerWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Subscription Tracker">
+    <Window.SystemBackdrop>
+        <MicaBackdrop />
+    </Window.SystemBackdrop>
+    <Grid>
+        <ScrollViewer
+            HorizontalScrollBarVisibility="Disabled"
+            VerticalScrollBarVisibility="Auto">
+            <Grid Style="{StaticResource ToolLayoutStyle}" Loaded="Window_Loaded">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <StackPanel Spacing="4">
+                    <TextBlock Style="{StaticResource ToolHeadingStyle}" Text="Subscription Tracker" />
+                    <TextBlock
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Text="Keep track of recurring payments and upcoming renewal dates."
+                        TextWrapping="Wrap" />
+                </StackPanel>
+
+                <Border
+                    Grid.Row="1"
+                    Padding="16"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8">
+                    <StackPanel Spacing="12">
+                        <TextBlock FontSize="18" FontWeight="SemiBold" Text="Add a subscription" />
+                        <Grid ColumnSpacing="12" RowSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <StackPanel Spacing="5">
+                                <TextBlock Text="Subscription name *" />
+                                <TextBox
+                                    x:Name="NameBox"
+                                    PlaceholderText="e.g. Music streaming"
+                                    AutomationProperties.Name="Subscription name" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Spacing="5">
+                                <TextBlock Text="Provider" />
+                                <TextBox
+                                    x:Name="ProviderBox"
+                                    PlaceholderText="e.g. Service provider"
+                                    AutomationProperties.Name="Subscription provider" />
+                            </StackPanel>
+                            <StackPanel Grid.Row="1" Spacing="5">
+                                <TextBlock Text="Price (INR) *" />
+                                <NumberBox
+                                    x:Name="PriceBox"
+                                    Value="0"
+                                    Minimum="0"
+                                    Maximum="100000000"
+                                    SpinButtonPlacementMode="Compact"
+                                    AutomationProperties.Name="Subscription price in Indian rupees" />
+                            </StackPanel>
+                            <StackPanel Grid.Row="1" Grid.Column="1" Spacing="5">
+                                <TextBlock Text="Billing frequency" />
+                                <ComboBox
+                                    x:Name="FrequencyBox"
+                                    HorizontalAlignment="Stretch"
+                                    AutomationProperties.Name="Billing frequency" />
+                            </StackPanel>
+                            <StackPanel Grid.Row="2" Spacing="5">
+                                <TextBlock Text="Next renewal date *" />
+                                <CalendarDatePicker
+                                    x:Name="RenewalDatePicker"
+                                    PlaceholderText="Choose next renewal date"
+                                    AutomationProperties.Name="Next renewal date" />
+                            </StackPanel>
+                            <StackPanel Grid.Row="2" Grid.Column="1" Spacing="5">
+                                <TextBlock Text="Notes" />
+                                <TextBox
+                                    x:Name="NotesBox"
+                                    PlaceholderText="Optional"
+                                    AutomationProperties.Name="Subscription notes" />
+                            </StackPanel>
+                            <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="16">
+                                <ToggleSwitch
+                                    x:Name="AutoRenewSwitch"
+                                    Header="Auto-renews"
+                                    IsOn="True"
+                                    OnContent="Yes"
+                                    OffContent="No" />
+                                <ToggleSwitch
+                                    x:Name="ActiveSwitch"
+                                    Header="Active"
+                                    IsOn="True"
+                                    OnContent="Yes"
+                                    OffContent="No" />
+                            </StackPanel>
+                            <Button
+                                x:Name="AddSubscriptionButton"
+                                Grid.Row="3"
+                                Grid.Column="1"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Bottom"
+                                Style="{StaticResource ToolAccentButtonStyle}"
+                                Click="AddSubscriptionButton_Click"
+                                Content="Add subscription" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <StackPanel Grid.Row="2" Spacing="10">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="3">
+                            <TextBlock x:Name="SummaryText" FontWeight="SemiBold" Text="No subscriptions tracked yet." />
+                            <TextBlock
+                                x:Name="MonthlyTotalText"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="Estimated monthly total: ₹0.00" />
+                        </StackPanel>
+                        <Button
+                            x:Name="ClearAllButton"
+                            Grid.Column="1"
+                            Click="ClearAllButton_Click"
+                            Content="Clear all"
+                            IsEnabled="False" />
+                    </Grid>
+                    <TextBlock
+                        x:Name="EmptyState"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Text="Add a subscription above to track renewal dates and recurring costs."
+                        TextWrapping="Wrap" />
+                    <ItemsControl x:Name="SubscriptionsList">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Style="{StaticResource EditableRowsStyle}" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border
+                                    Padding="14"
+                                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="8">
+                                    <Grid ColumnSpacing="14" RowSpacing="10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Spacing="4">
+                                            <TextBlock
+                                                FontSize="17"
+                                                FontWeight="SemiBold"
+                                                Text="{Binding DisplayName}" />
+                                            <TextBlock
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Text="{Binding Details}"
+                                                TextWrapping="Wrap" />
+                                            <TextBlock FontWeight="SemiBold" Text="{Binding RenewalStatus}" />
+                                            <TextBlock
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Text="{Binding Notes}"
+                                                TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="6">
+                                            <Button
+                                                Content="Mark renewed"
+                                                IsEnabled="{Binding IsActive}"
+                                                Tag="{Binding Id}"
+                                                Click="MarkRenewedButton_Click" />
+                                            <Button
+                                                Content="{Binding ActiveActionText}"
+                                                Tag="{Binding Id}"
+                                                Click="ToggleActiveButton_Click" />
+                                            <Button
+                                                Content="Remove"
+                                                Tag="{Binding Id}"
+                                                Click="RemoveSubscriptionButton_Click" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Text="Renewal status is shown in this app; it does not send notifications or cancel subscriptions with providers. Data is stored locally on this device. Monthly totals are estimates converted from each billing frequency."
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+        <InfoBar x:Name="StatusBar" Style="{StaticResource FloatingInfoBarStyle}" />
+    </Grid>
+</Window>

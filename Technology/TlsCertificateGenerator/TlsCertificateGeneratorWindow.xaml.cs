@@ -1,6 +1,5 @@
 using Microsoft.UI.Xaml;
 using Windows.ApplicationModel.DataTransfer;
-using Windows.Graphics;
 
 namespace Tools365.Technology.TlsCertificateGenerator;
 
@@ -9,7 +8,7 @@ public sealed partial class TlsCertificateGeneratorWindow : Window
     public TlsCertificateGeneratorWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(1040, 1040));
+        ToolWindowLayout.Initialize(this, 1040, 1040);
         PrimaryNameBox.TextChanged += SettingsChanged;
         AdditionalNamesBox.TextChanged += SettingsChanged;
         ValidityDaysBox.ValueChanged += SettingsChanged;
@@ -38,14 +37,14 @@ public sealed partial class TlsCertificateGeneratorWindow : Window
             ClearOutputs();
             ValidationBar.Title = "Check the certificate settings";
             ValidationBar.Message = exception.Message;
-            ValidationBar.IsOpen = true;
+            ValidationBar.ShowForAction();
         }
         catch (System.Security.Cryptography.CryptographicException exception)
         {
             ClearOutputs();
             ValidationBar.Title = "Certificate generation failed";
             ValidationBar.Message = exception.Message;
-            ValidationBar.IsOpen = true;
+            ValidationBar.ShowForAction();
         }
     }
 

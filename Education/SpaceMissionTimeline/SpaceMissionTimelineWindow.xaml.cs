@@ -1,7 +1,5 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using System.Collections.ObjectModel;
-using Windows.Graphics;
 
 namespace Tools365.Education.SpaceMissionTimeline;
 
@@ -65,12 +63,10 @@ public sealed partial class SpaceMissionTimelineWindow : Window
             "The two SpaDeX spacecraft successfully docked in orbit, demonstrating an important capability for future missions involving multiple spacecraft.")
     ];
 
-    public ObservableCollection<SpaceMissionEvent> VisibleEvents { get; } = new();
-
     public SpaceMissionTimelineWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(940, 780));
+        ToolWindowLayout.Initialize(this, 940, 780);
 
         CategoryComboBox.ItemsSource = new[]
         {
@@ -87,7 +83,8 @@ public sealed partial class SpaceMissionTimelineWindow : Window
             "Technology demonstrations"
         };
         CategoryComboBox.SelectedIndex = 0;
-        UpdateEvents();
+        if (EventsList.ItemsSource is null)
+            UpdateEvents();
     }
 
     private void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) =>
@@ -109,11 +106,7 @@ public sealed partial class SpaceMissionTimelineWindow : Window
                  spaceEvent.Category.Contains(query, StringComparison.OrdinalIgnoreCase)))
             .ToArray();
 
-        VisibleEvents.Clear();
-        foreach (var spaceEvent in matches)
-        {
-            VisibleEvents.Add(spaceEvent);
-        }
+        EventsList.ItemsSource = matches;
 
         ResultCountText.Text = matches.Length == 1 ? "1 event" : $"{matches.Length} events";
         EmptyStateText.Visibility = matches.Length == 0 ? Visibility.Visible : Visibility.Collapsed;

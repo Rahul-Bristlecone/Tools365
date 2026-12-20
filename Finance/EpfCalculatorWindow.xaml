@@ -2,81 +2,112 @@
 <Window x:Class="Tools365.Finance.EpfCalculatorWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="EPF calculator"  >
+    Title="EPF Calculator"  >
     <Window.SystemBackdrop>
         <MicaBackdrop />
     </Window.SystemBackdrop>
-    <ScrollViewer
-        HorizontalScrollBarVisibility="Disabled"
-        VerticalScrollBarVisibility="Auto" >
-        <Grid Padding="24" RowSpacing="16">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
+    <Grid>
+        <ScrollViewer
+            HorizontalScrollBarVisibility="Disabled"
+            VerticalScrollBarVisibility="Auto" >
+            <Grid Style="{StaticResource CalculatorLayoutStyle}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
 
-            <StackPanel Grid.Row="0" Spacing="4">
-                <TextBlock FontSize="24" FontWeight="SemiBold" Text="EPF calculator" />
-                <TextBlock
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Text="Estimate monthly contributions and projected retirement value."
-                    TextWrapping="Wrap" />
-            </StackPanel>
+                <StackPanel Grid.Row="0" Spacing="4">
+                    <TextBlock Style="{StaticResource ToolHeadingStyle}" Text="EPF Calculator" />
+                    <TextBlock
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Text="Estimate monthly contributions and projected retirement value."
+                        TextWrapping="Wrap" />
+                </StackPanel>
 
-            <Border
-                Grid.Row="1"
-                Padding="16"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="8">
-                <Grid ColumnSpacing="16" RowSpacing="12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
+                <Border
+                    Grid.Row="1"
+                    Padding="16"
+                    Style="{StaticResource CardSurfaceStyle}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8">
+                    <Grid ColumnSpacing="16" RowSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
 
-                    <StackPanel Spacing="6">
-                        <TextBlock Text="Monthly salary (₹)" />
-                        <TextBox x:Name="MonthlySalaryBox" PlaceholderText="e.g. 50000" InputScope="Number" />
-                    </StackPanel>
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="Monthly salary (₹)" />
+                            <TextBox x:Name="MonthlySalaryBox" PlaceholderText="e.g. 50000" InputScope="Number" />
+                        </StackPanel>
 
-                    <StackPanel Grid.Column="1" Spacing="6">
-                        <TextBlock Text="Years to retirement" />
-                        <TextBox x:Name="YearsBox" PlaceholderText="e.g. 20" InputScope="Number" />
-                    </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="6">
+                            <TextBlock Text="Years to retirement" />
+                            <TextBox x:Name="YearsBox" PlaceholderText="e.g. 20" InputScope="Number" />
+                        </StackPanel>
 
-                    <StackPanel Grid.Column="0" Spacing="6">
-                        <TextBlock Text="Employee contribution (%)" />
-                        <TextBox x:Name="EmployeeContributionBox" PlaceholderText="e.g. 12" InputScope="Number" />
-                    </StackPanel>
+                        <StackPanel Grid.Row="1" Grid.Column="0" Spacing="6">
+                            <TextBlock Text="Employee contribution (%)" />
+                            <TextBox x:Name="EmployeeContributionBox" PlaceholderText="e.g. 12" InputScope="Number" />
+                        </StackPanel>
 
-                    <StackPanel Grid.Column="1" Spacing="6">
-                        <TextBlock Text="Employer contribution (%)" />
-                        <TextBox x:Name="EmployerContributionBox" PlaceholderText="e.g. 12" InputScope="Number" />
-                    </StackPanel>
+                        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
+                            <TextBlock Text="Employer contribution (%)" />
+                            <TextBox x:Name="EmployerContributionBox" PlaceholderText="e.g. 12" InputScope="Number" />
+                        </StackPanel>
 
-                    <StackPanel Grid.ColumnSpan="2" Spacing="6">
-                        <TextBlock Text="Annual return (%)" />
-                        <TextBox x:Name="AnnualReturnBox" PlaceholderText="e.g. 8.5" InputScope="Number" />
-                    </StackPanel>
-                </Grid>
-            </Border>
+                        <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Spacing="6">
+                            <TextBlock Text="Annual return (%)" />
+                            <TextBox x:Name="AnnualReturnBox" PlaceholderText="e.g. 8.5" InputScope="Number" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
 
-            <Button
-                Grid.Row="2"
-                HorizontalAlignment="Left"
-                Click="CalculateButton_Click"
-                Content="Calculate EPF" />
+                <Button
+                    Grid.Row="2"
+                    HorizontalAlignment="Left"
+                    Style="{StaticResource ToolAccentButtonStyle}"
+                    Click="CalculateButton_Click"
+                    Content="Calculate EPF" />
 
-            <InfoBar
-                x:Name="ResultBar"
-                Grid.Row="3"
-                IsClosable="False"
-                IsOpen="False"
-                Severity="Informational" />
-        </Grid>
-    </ScrollViewer>
+                <Border x:Name="Breakdown" Grid.Row="3" Style="{StaticResource FinanceResultStyle}" Visibility="Collapsed">
+                    <Grid ColumnSpacing="12" RowSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Text="Employee per month" TextWrapping="Wrap" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" x:Name="EmployeeText" Style="{StaticResource FinanceValueStyle}" />
+                        <TextBlock Grid.Row="1" Text="Employer per month" TextWrapping="Wrap" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" x:Name="EmployerText" Style="{StaticResource FinanceValueStyle}" />
+                        <TextBlock Grid.Row="2" Text="Monthly contribution" TextWrapping="Wrap" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" x:Name="MonthlyText" Style="{StaticResource FinanceValueStyle}" />
+                        <TextBlock Grid.Row="3" Text="Total contributed" TextWrapping="Wrap" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" x:Name="ContributedText" Style="{StaticResource FinanceValueStyle}" />
+                        <TextBlock Grid.Row="4" Text="Estimated earnings" TextWrapping="Wrap" />
+                        <TextBlock Grid.Row="4" Grid.Column="1" x:Name="EarningsText" Style="{StaticResource FinanceValueStyle}" />
+                        <TextBlock Grid.Row="5" Text="Estimated corpus" TextWrapping="Wrap" FontWeight="SemiBold" />
+                        <TextBlock Grid.Row="5" Grid.Column="1" x:Name="CorpusText" Style="{StaticResource FinanceValueStyle}" FontSize="18" />
+                    </Grid>
+                </Border>
+            </Grid>
+        </ScrollViewer>
+        <InfoBar x:Name="ResultBar" Style="{StaticResource FloatingInfoBarStyle}" Severity="Informational" />
+    </Grid>
 </Window>
