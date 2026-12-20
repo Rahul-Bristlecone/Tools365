@@ -1,5 +1,4 @@
 using Microsoft.UI.Xaml;
-using Windows.Graphics;
 
 namespace Tools365.Utility.AgeCalculator;
 
@@ -8,7 +7,7 @@ public sealed partial class AgeCalculatorWindow : Window
     public AgeCalculatorWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(560, 560));
+        ToolWindowLayout.Initialize(this, 560, 560);
 
         if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
         {
@@ -60,7 +59,7 @@ public sealed partial class AgeCalculatorWindow : Window
         AgeText.Text = $"{years} {Pluralize(years, "year")}, {months} {Pluralize(months, "month")}, {days} {Pluralize(days, "day")}";
         NextBirthdayText.Text = $"Next birthday: {nextBirthday:MMMM d, yyyy} ({nextBirthday.DayNumber - today.DayNumber} days away).";
         DaysLivedText.Text = $"Days lived: {today.DayNumber - dateOfBirth.DayNumber:N0}.";
-        ResultPanel.Visibility = Visibility.Visible;
+        ToolWindowLayout.ShowResults(ResultPanel);
     }
 
     private void ShowValidation(string message)
@@ -68,7 +67,7 @@ public sealed partial class AgeCalculatorWindow : Window
         ResultPanel.Visibility = Visibility.Collapsed;
         ValidationBar.Title = "Check the date";
         ValidationBar.Message = message;
-        ValidationBar.IsOpen = true;
+        ValidationBar.ShowForAction();
     }
 
     private static string Pluralize(int count, string unit) =>

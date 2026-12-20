@@ -1,7 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.ApplicationModel.DataTransfer;
-using Windows.Graphics;
 
 namespace Tools365.Business.SerialNumberGenerator;
 
@@ -10,7 +9,7 @@ public sealed partial class SerialNumberGeneratorWindow : Window
     public SerialNumberGeneratorWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(720, 760));
+        ToolWindowLayout.Initialize(this, 720, 760);
         PrefixBox.TextChanged += SettingsChanged;
         SuffixBox.TextChanged += SettingsChanged;
         StartingNumberBox.ValueChanged += SettingsChanged;
@@ -62,6 +61,6 @@ public sealed partial class SerialNumberGeneratorWindow : Window
         CopyButton.IsEnabled = false;
         ValidationBar.Title = "Check the serial number settings";
         ValidationBar.Message = message;
-        ValidationBar.IsOpen = true;
+        ValidationBar.ShowForAction();
     }
 }

@@ -1,7 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.ApplicationModel.DataTransfer;
-using Windows.Graphics;
 
 namespace Tools365.Technology.CronExpressionGenerator;
 
@@ -10,7 +9,7 @@ public sealed partial class CronExpressionGeneratorWindow : Window
     public CronExpressionGeneratorWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(640, 820));
+        ToolWindowLayout.Initialize(this, 640, 820);
         ScheduleComboBox.SelectionChanged += ScheduleComboBox_SelectionChanged;
         WeekdayComboBox.SelectionChanged += ScheduleValueChanged;
         IntervalBox.ValueChanged += ScheduleValueChanged;
@@ -72,7 +71,7 @@ public sealed partial class CronExpressionGeneratorWindow : Window
             CopyButton.IsEnabled = false;
             ValidationBar.Title = "Check the schedule values";
             ValidationBar.Message = schedule.ErrorMessage;
-            ValidationBar.IsOpen = true;
+            ValidationBar.ShowForAction();
             return;
         }
 

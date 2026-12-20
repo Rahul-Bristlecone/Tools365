@@ -2,7 +2,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System.Text.Json;
 using Windows.ApplicationModel.DataTransfer;
-using Windows.Graphics;
 using YamlDotNet.Core;
 
 namespace Tools365.Technology.YamlJsonConverter;
@@ -12,7 +11,7 @@ public sealed partial class YamlJsonConverterWindow : Window
     public YamlJsonConverterWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(1080, 760));
+        ToolWindowLayout.InitializeEditor(this);
         DirectionComboBox.SelectionChanged += DirectionComboBox_SelectionChanged;
         InputTextBox.TextChanged += InputTextBox_TextChanged;
         UpdateFormatLabels();
@@ -105,6 +104,6 @@ public sealed partial class YamlJsonConverterWindow : Window
         ClearOutput();
         ValidationBar.Title = "Could not convert document";
         ValidationBar.Message = message;
-        ValidationBar.IsOpen = true;
+        ValidationBar.ShowForAction();
     }
 }

@@ -3,12 +3,12 @@
     x:Class="Tools365.Business.FormatValidator.BusinessFormatValidatorWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="GST, PAN and Aadhaar format validator">
+    Title="Format Validator - Documents">
     <Window.SystemBackdrop>
         <MicaBackdrop />
     </Window.SystemBackdrop>
     <ScrollViewer>
-        <Grid Padding="28" RowSpacing="16">
+        <Grid Style="{StaticResource ToolLayoutStyle}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -17,7 +17,7 @@
             </Grid.RowDefinitions>
 
             <StackPanel Spacing="4">
-                <TextBlock FontSize="26" FontWeight="SemiBold" Text="GST, PAN and Aadhaar format validator" />
+                <TextBlock Style="{StaticResource ToolHeadingStyle}" Text="Format Validator - Documents" />
                 <TextBlock
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="Check identifier structure locally on this device. Values are not sent or saved."
@@ -27,7 +27,7 @@
             <Border
                 Grid.Row="1"
                 Padding="20"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                Style="{StaticResource CardSurfaceStyle}"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 BorderThickness="1"
                 CornerRadius="8">
@@ -60,24 +60,25 @@
                 </StackPanel>
             </Border>
 
-            <InfoBar
-                x:Name="NoticeBar"
-                Grid.Row="2"
-                IsClosable="False"
-                IsOpen="True"
-                Message="This checks format only. It does not verify identity, issue status, or government records."
-                Severity="Informational"
-                Title="Format-only check" />
+            <Border Grid.Row="2" Padding="14" CornerRadius="8"
+                Style="{StaticResource CardSurfaceStyle}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Format-only check" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Text="This checks format only. It does not verify identity, issue status, or government records." TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
 
             <StackPanel Grid.Row="3" Spacing="12">
                 <Button
                     HorizontalAlignment="Left"
+                    Style="{StaticResource ToolAccentButtonStyle}"
                     Click="ValidateButton_Click"
                     Content="Check formats"
                     AutomationProperties.Name="Check GSTIN PAN and Aadhaar formats" />
                 <Border
                     Padding="16"
-                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    Style="{StaticResource CardSurfaceStyle}"
                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                     BorderThickness="1"
                     CornerRadius="8">

@@ -4,8 +4,6 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
-using Windows.Graphics;
-using Windows.Storage;
 
 namespace Tools365.Family.ApplianceWarrantyTracker;
 
@@ -76,11 +74,11 @@ public sealed class ApplianceWarrantyViewModel
 
 public sealed partial class ApplianceWarrantyTrackerWindow : Window
 {
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private bool _closed;
     private readonly ObservableCollection<ApplianceWarrantyViewModel> _appliances = new();
     private readonly List<ApplianceWarrantyRecord> _records = new();
     private readonly string _statePath = Path.Combine(
-        ApplicationData.Current.LocalFolder.Path,
+        TrackerJsonContext.StorageDirectory,
         "appliance-warranty-tracker.json");
     private bool _storageReady;
 
@@ -89,11 +87,13 @@ public sealed partial class ApplianceWarrantyTrackerWindow : Window
     public ApplianceWarrantyTrackerWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(760, 800));
+        ToolWindowLayout.Initialize(this, 760, 800);
         PurchaseDatePicker.Date = Today;
         PurchaseDatePicker.MaxDate = Today;
         AppliancesList.ItemsSource = _appliances;
-        LoadRecords();
+        Closed += (_, _) => _closed = true;
+        AddApplianceButton.IsEnabled = false;
+        _ = LoadRecordsAsync();
     }
 
     private void AddApplianceButton_Click(object sender, RoutedEventArgs e)
@@ -218,15 +218,15 @@ public sealed partial class ApplianceWarrantyTrackerWindow : Window
         ShowMessage("Tracker cleared", "All appliance records were removed.", InfoBarSeverity.Success);
     }
 
-    private void LoadRecords()
+    private async Task LoadRecordsAsync()
     {
         try
         {
-            if (File.Exists(_statePath))
+            var records = await TrackerJsonContext.LoadAsync(_statePath, TrackerJsonContext.Default.Warranties);
+            if (_closed)
+                return;
+            if (records is not null)
             {
-                var json = File.ReadAllText(_statePath);
-                var records = JsonSerializer.Deserialize<List<ApplianceWarrantyRecord>>(json, JsonOptions)
-                    ?? throw new JsonException("The saved appliance list is empty.");
                 if (records.Any(record => !IsValidRecord(record)))
                 {
                     throw new JsonException("The saved appliance list contains invalid records.");
@@ -236,6 +236,7 @@ public sealed partial class ApplianceWarrantyTrackerWindow : Window
             }
 
             _storageReady = true;
+            AddApplianceButton.IsEnabled = true;
             RefreshList();
         }
         catch (IOException ex)
@@ -261,7 +262,7 @@ public sealed partial class ApplianceWarrantyTrackerWindow : Window
 
         try
         {
-            var json = JsonSerializer.Serialize(_records, JsonOptions);
+            var json = JsonSerializer.Serialize(_records, TrackerJsonContext.Default.Warranties);
             File.WriteAllText(_statePath, json);
             return true;
         }
@@ -309,6 +310,8 @@ public sealed partial class ApplianceWarrantyTrackerWindow : Window
 
     private void ShowStorageError(Exception exception)
     {
+        if (_closed)
+            return;
         _storageReady = false;
         ApplianceNameBox.IsEnabled = false;
         BrandBox.IsEnabled = false;
@@ -329,6 +332,6 @@ public sealed partial class ApplianceWarrantyTrackerWindow : Window
         StatusBar.Title = title;
         StatusBar.Message = message;
         StatusBar.Severity = severity;
-        StatusBar.IsOpen = true;
+        StatusBar.ShowForAction();
     }
 }

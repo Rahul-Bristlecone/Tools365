@@ -1,7 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.ApplicationModel.DataTransfer;
-using Windows.Graphics;
 
 namespace Tools365.Business.ProductSkuGenerator;
 
@@ -10,7 +9,7 @@ public sealed partial class ProductSkuGeneratorWindow : Window
     public ProductSkuGeneratorWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(760, 820));
+        ToolWindowLayout.Initialize(this, 760, 820);
         PrefixBox.TextChanged += SettingsChanged;
         CategoryCodeBox.TextChanged += SettingsChanged;
         ProductCodeBox.TextChanged += SettingsChanged;
@@ -74,6 +73,6 @@ public sealed partial class ProductSkuGeneratorWindow : Window
         CopyButton.IsEnabled = false;
         ValidationBar.Title = "Check the SKU settings";
         ValidationBar.Message = message;
-        ValidationBar.IsOpen = true;
+        ValidationBar.ShowForAction();
     }
 }

@@ -8,9 +8,10 @@ public static class FinanceToolCatalog
     {
         return new[]
         {
-            new ToolCard("CAGR calculator", "Calculate the compound annual growth rate of an investment."),
-            new ToolCard("EPF calculator", "Estimate employee provident fund contributions and maturity value."),
-            new ToolCard("GST calculator", "Calculate GST-inclusive and GST-exclusive amounts.")
+            new ToolCard("CAGR Calculator", "Calculate the compound annual growth rate of an investment."),
+            new ToolCard("EPF Calculator", "Estimate employee provident fund contributions and maturity value."),
+            new ToolCard("Gratuity Calculator", "Estimate gratuity from monthly wages and length of service in India."),
+            new ToolCard("GST Calculator", "Add GST to a base price or find the base price and GST in an inclusive total.")
         };
     }
 }

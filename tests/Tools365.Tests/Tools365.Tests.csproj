@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsTestProject>true</IsTestProject>
+    <IsPackable>false</IsPackable>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
+    <PackageReference Include="xunit.v3" Version="4.0.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.1" PrivateAssets="all" />
+    <PackageReference Include="QRCoder" Version="1.7.0" />
+    <PackageReference Include="DiffPlex" Version="1.8.0" />
+    <PackageReference Include="PDFsharp-MigraDoc" Version="6.2.2" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.1" />
+    <Compile Include="../../Business/BusinessDocumentGenerator/BusinessDocumentBuilder.cs" Link="BusinessDocumentBuilder.cs" />
+    <Compile Include="../../Business/BusinessDocumentGenerator/BusinessDocumentPdf.cs" Link="BusinessDocumentPdf.cs" />
+    <Compile Include="../../Family/RoadTrip.cs" />
+    <Compile Include="../../Finance/Gratuity.cs" />
+    <Compile Include="../../Utility/TextComparison.cs" />
+    <Compile Include="../../Utility/QrCode.cs" />
+    <Compile Include="../../Utility/ImageSize.cs" />
+    <Compile Include="../../Utility/VehicleCost.cs" />
+    <Compile Include="../../Health/BmiCalculator/BmiMeasurements.cs" Link="BmiMeasurements.cs" />
+    <Compile Include="../../Finance/BasePriceCalculation.cs" Link="BasePriceCalculation.cs" />
+    <Compile Include="../../Pages/CardPreferences.cs" Link="CardPreferences.cs" />
+    <Compile Include="../../Business/PurchaseOrderGenerator/PurchaseOrderBuilder.cs" Link="PurchaseOrderBuilder.cs" />
+    <Compile Include="../../Business/PurchaseOrderGenerator/PurchaseOrderExport.cs" Link="PurchaseOrderExport.cs" />
+  </ItemGroup>
+</Project>

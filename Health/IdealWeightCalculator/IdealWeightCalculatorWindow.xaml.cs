@@ -1,6 +1,5 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Windows.Graphics;
 
 namespace Tools365.Health.IdealWeightCalculator;
 
@@ -12,7 +11,7 @@ public sealed partial class IdealWeightCalculatorWindow : Window
     public IdealWeightCalculatorWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(640, 700));
+        ToolWindowLayout.Initialize(this, 640, 700);
 
         if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
         {
@@ -59,7 +58,7 @@ public sealed partial class IdealWeightCalculatorWindow : Window
     {
         ValidationBar.Title = "Check the inputs";
         ValidationBar.Message = message;
-        ValidationBar.IsOpen = true;
+        ValidationBar.ShowForAction();
     }
 
     private static double CalculateFormulaWeight(double heightInches, bool isMaleProfile, int formulaIndex)

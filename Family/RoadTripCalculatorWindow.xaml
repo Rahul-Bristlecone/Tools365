@@ -1,0 +1,54 @@
+<Window x:Class="Tools365.Family.RoadTripCalculatorWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Road Trip Calculator">
+    <Grid>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <Grid Style="{StaticResource CalculatorLayoutStyle}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <StackPanel Spacing="4">
+                    <TextBlock Style="{StaticResource ToolHeadingStyle}" Text="Road Trip Calculator" />
+                    <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        TextWrapping="Wrap" Text="Enter the one-way distance and fuel details. Include tolls and other expenses for the entire trip." />
+                </StackPanel>
+                <Grid Grid.Row="1" ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox Grid.Column="0" x:Name="DistanceBox" Header="One-way distance (km)" Text="" MaxLength="12" TextChanged="Changed" />
+                    <TextBox Grid.Column="1" x:Name="MileageBox" Header="Mileage (km/L)" Text="" MaxLength="12" TextChanged="Changed" />
+                    <TextBox Grid.Column="2" x:Name="PriceBox" Header="Fuel price (₹/L)" Text="" MaxLength="12" TextChanged="Changed" />
+                </Grid>
+                <Grid Grid.Row="2" ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox Grid.Column="0" x:Name="TollsBox" Header="Total tolls (₹)" Text="0" MaxLength="12" TextChanged="Changed" />
+                    <TextBox Grid.Column="1" x:Name="OtherBox" Header="Other expenses (₹)" Text="0" MaxLength="12" TextChanged="Changed" />
+                    <TextBox Grid.Column="2" x:Name="PeopleBox" Header="Travellers" Text="1" MaxLength="12" TextChanged="Changed" />
+                </Grid>
+                <Grid Grid.Row="3">
+                    <CheckBox x:Name="RoundTrip" Content="Include return drive" Checked="Changed" Unchecked="Changed" />
+                    <Button Style="{StaticResource ToolAccentButtonStyle}" Content="Calculate trip" Click="Calculate" HorizontalAlignment="Right" />
+                </Grid>
+                <Border Grid.Row="4" x:Name="ResultPanel" Style="{StaticResource FinanceResultStyle}" Visibility="Collapsed">
+                    <StackPanel Spacing="8">
+                        <TextBlock x:Name="TotalText" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock x:Name="DetailsText" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </ScrollViewer>
+        <InfoBar x:Name="ValidationBar" Style="{StaticResource FloatingInfoBarStyle}" Severity="Warning" />
+    </Grid>
+</Window>

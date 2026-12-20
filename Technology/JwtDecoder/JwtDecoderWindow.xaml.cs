@@ -1,5 +1,4 @@
 using Microsoft.UI.Xaml;
-using Windows.Graphics;
 
 namespace Tools365.Technology.JwtDecoder;
 
@@ -8,7 +7,7 @@ public sealed partial class JwtDecoderWindow : Window
     public JwtDecoderWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(960, 900));
+        ToolWindowLayout.Initialize(this, 960, 900);
         TokenBox.TextChanged += TokenBox_TextChanged;
     }
 
@@ -27,7 +26,7 @@ public sealed partial class JwtDecoderWindow : Window
             ClearDecodedParts();
             ValidationBar.Title = "Could not decode token";
             ValidationBar.Message = exception.Message;
-            ValidationBar.IsOpen = true;
+            ValidationBar.ShowForAction();
         }
     }
 

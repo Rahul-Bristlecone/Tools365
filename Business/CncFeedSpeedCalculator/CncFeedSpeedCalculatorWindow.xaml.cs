@@ -1,7 +1,6 @@
 using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Windows.Graphics;
 
 namespace Tools365.Business.CncFeedSpeedCalculator;
 
@@ -12,7 +11,7 @@ public sealed partial class CncFeedSpeedCalculatorWindow : Window
     public CncFeedSpeedCalculatorWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(720, 820));
+        ToolWindowLayout.Initialize(this, 720, 820);
         UnitsComboBox.SelectionChanged += UnitsComboBox_SelectionChanged;
         CuttingSpeedBox.ValueChanged += SettingsChanged;
         CutterDiameterBox.ValueChanged += SettingsChanged;
@@ -91,6 +90,6 @@ public sealed partial class CncFeedSpeedCalculatorWindow : Window
         FeedRateText.Text = "—";
         ValidationBar.Title = "Check the cutting parameters";
         ValidationBar.Message = message;
-        ValidationBar.IsOpen = true;
+        ValidationBar.ShowForAction();
     }
 }

@@ -2,7 +2,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System.Collections.ObjectModel;
 using System.Globalization;
-using Windows.Graphics;
 
 namespace Tools365.Education.GpaCalculator;
 
@@ -20,7 +19,7 @@ public sealed partial class GpaCalculatorWindow : Window
     public GpaCalculatorWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(760, 700));
+        ToolWindowLayout.Initialize(this, 760, 700);
         Courses.CollectionChanged += (_, _) => UpdateGpa();
         UpdateGpa();
     }
@@ -91,7 +90,7 @@ public sealed partial class GpaCalculatorWindow : Window
                 TotalCreditsText.Text = "—";
                 ValidationBar.Title = "Complete each course";
                 ValidationBar.Message = "Enter positive credits and select a grade for every course.";
-                ValidationBar.IsOpen = true;
+                ValidationBar.ShowForAction();
                 return;
             }
 
@@ -103,7 +102,7 @@ public sealed partial class GpaCalculatorWindow : Window
                 TotalCreditsText.Text = "—";
                 ValidationBar.Title = "Credit total is too large";
                 ValidationBar.Message = "Reduce the course credits to calculate a GPA.";
-                ValidationBar.IsOpen = true;
+                ValidationBar.ShowForAction();
                 return;
             }
         }

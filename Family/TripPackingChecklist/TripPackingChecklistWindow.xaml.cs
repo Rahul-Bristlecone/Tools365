@@ -3,7 +3,6 @@ using System.ComponentModel;
 using System.Linq;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Windows.Graphics;
 
 namespace Tools365.Family.TripPackingChecklist;
 
@@ -22,7 +21,7 @@ public sealed partial class TripPackingChecklistWindow : Window
     public TripPackingChecklistWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(930, 760));
+        ToolWindowLayout.Initialize(this, 930, 760);
 
         if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
         {

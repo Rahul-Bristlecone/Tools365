@@ -11,7 +11,15 @@ public enum BusinessDocumentType
 
 internal sealed record BusinessDocumentLine(string Description, double Quantity, double UnitPrice);
 
-internal sealed record BusinessDocumentResult(string Document, decimal Total, string ErrorMessage = "")
+internal sealed record DocumentItem(string Description, string Quantity, string UnitPrice, string Amount);
+
+internal sealed record BusinessDocumentDetails(
+    string Title, string Number, string Seller, string Customer, string Date, string EndDateLabel,
+    string? EndDate, string Currency, IReadOnlyList<DocumentItem> Items, string Subtotal,
+    string TaxLabel, string Tax, string Total, string Terms);
+
+internal sealed record BusinessDocumentResult(string Document, decimal Total, string ErrorMessage = "",
+    BusinessDocumentDetails? Details = null)
 {
     public bool IsValid => ErrorMessage.Length == 0;
 }
@@ -71,6 +79,8 @@ internal static class BusinessDocumentBuilder
             return Invalid("A document must contain between 1 and 100 line items.");
         }
 
+        var culture = GetCurrencyCulture(currencyCode);
+        var items = new List<DocumentItem>(lines.Count);
         decimal subtotal = 0;
         foreach (var line in lines)
         {
@@ -96,6 +106,9 @@ internal static class BusinessDocumentBuilder
                     2,
                     MidpointRounding.AwayFromZero);
                 subtotal += lineTotal;
+                items.Add(new DocumentItem(line.Description.Trim(),
+                    line.Quantity.ToString("0.##", CultureInfo.InvariantCulture),
+                    line.UnitPrice.ToString("N2", culture), lineTotal.ToString("N2", culture)));
             }
             catch (OverflowException)
             {
@@ -115,46 +128,42 @@ internal static class BusinessDocumentBuilder
             return Invalid("The order total is too large to calculate.");
         }
 
-        var culture = GetCurrencyCulture(currencyCode);
         var title = documentType == BusinessDocumentType.Invoice ? "INVOICE" : "QUOTATION";
         var dateLabel = documentType == BusinessDocumentType.Invoice ? "Invoice date" : "Quotation date";
         var endDateLabel = documentType == BusinessDocumentType.Invoice ? "Due date" : "Valid until";
+        var details = new BusinessDocumentDetails(title, number, seller.Trim(), customer.Trim(),
+            documentDate.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), endDateLabel,
+            dueOrValidUntilDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), currencyCode, items,
+            subtotal.ToString("N2", culture), $"Tax ({taxRate.ToString("0.##", CultureInfo.InvariantCulture)}%)",
+            taxAmount.ToString("N2", culture), total.ToString("N2", culture), terms.Trim());
         var document = new StringBuilder();
         document.AppendLine(title);
         document.AppendLine($"{GetNumberLabel(documentType)}: {number}");
         document.AppendLine($"From: {seller.Trim()}");
         document.AppendLine($"Customer: {customer.Trim()}");
-        document.AppendLine($"{dateLabel}: {documentDate.Value:yyyy-MM-dd}");
-        if (dueOrValidUntilDate is not null)
+        document.AppendLine($"{dateLabel}: {details.Date}");
+        if (details.EndDate != null)
         {
-            document.AppendLine($"{endDateLabel}: {dueOrValidUntilDate.Value:yyyy-MM-dd}");
+            document.AppendLine($"{endDateLabel}: {details.EndDate}");
         }
 
         document.AppendLine();
         document.AppendLine("ITEMS");
         document.AppendLine("Description | Quantity | Unit price | Line total");
-        foreach (var line in lines)
-        {
-            var lineTotal = decimal.Round(
-                (decimal)line.Quantity * (decimal)line.UnitPrice,
-                2,
-                MidpointRounding.AwayFromZero);
-            document.AppendLine(
-                $"{line.Description.Trim()} | {line.Quantity.ToString("0.##", CultureInfo.InvariantCulture)} | " +
-                $"{line.UnitPrice.ToString("N2", culture)} | {lineTotal.ToString("N2", culture)}");
-        }
+        foreach (var item in items)
+            document.AppendLine($"{item.Description} | {item.Quantity} | {item.UnitPrice} | {item.Amount}");
 
         document.AppendLine();
-        document.AppendLine($"Subtotal: {subtotal.ToString("N2", culture)} {currencyCode}");
-        document.AppendLine($"Tax ({taxRate.ToString("0.##", CultureInfo.InvariantCulture)}%): {taxAmount.ToString("N2", culture)} {currencyCode}");
-        document.AppendLine($"TOTAL: {total.ToString("N2", culture)} {currencyCode}");
+        document.AppendLine($"Subtotal: {details.Subtotal} {currencyCode}");
+        document.AppendLine($"{details.TaxLabel}: {details.Tax} {currencyCode}");
+        document.AppendLine($"TOTAL: {details.Total} {currencyCode}");
         if (!string.IsNullOrWhiteSpace(terms))
         {
             document.AppendLine();
             document.AppendLine($"Terms and notes: {terms.Trim()}");
         }
 
-        return new BusinessDocumentResult(document.ToString(), total);
+        return new BusinessDocumentResult(document.ToString(), total, Details: details);
     }
 
     private static string GetNumberLabel(BusinessDocumentType type) =>

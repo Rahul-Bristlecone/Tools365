@@ -1,25 +1,33 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using Tools365.Pages;
 using Windows.ApplicationModel.DataTransfer;
-using Windows.Graphics;
 
 namespace Tools365.Technology;
 
 public sealed partial class KubernetesResourceCalculatorWindow : Window
 {
-    private static readonly IReadOnlyDictionary<string, RecommendedInstance[]> InstancesByCategory = LoadInstancesByCategory();
+    private IReadOnlyDictionary<string, RecommendedInstance[]>? _instancesByCategory;
+    private bool _closed;
 
-    public KubernetesResourceCalculatorWindow()
+    public KubernetesResourceCalculatorWindow(IReadOnlyList<ToolSubCard> subCards)
     {
+        var catalog = Task.Run(LoadInstancesByCategory);
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(980, 860));
-        CalculateCapacity();
+        KubernetesCards.ItemsSource = subCards;
+        ToolWindowLayout.Initialize(this, 980, 860);
+        Closed += (_, _) => _closed = true;
+        _ = LoadCatalogAsync(catalog);
     }
 
     private void CalculateButton_Click(object sender, RoutedEventArgs e)
     {
-        CalculateCapacity();
+        if (_instancesByCategory is null)
+            _ = LoadCatalogAsync(Task.Run(LoadInstancesByCategory));
+        else
+            CalculateCapacity(_instancesByCategory);
     }
 
     private void CopyYamlButton_Click(object sender, RoutedEventArgs e)
@@ -29,13 +37,39 @@ public sealed partial class KubernetesResourceCalculatorWindow : Window
         Clipboard.SetContent(package);
     }
 
-    private void CalculateCapacity()
+    private async Task LoadCatalogAsync(Task<IReadOnlyDictionary<string, RecommendedInstance[]>> catalog)
+    {
+        AnalyzeButton.IsEnabled = false;
+        try
+        {
+            _instancesByCategory = await catalog;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            if (_closed)
+                return;
+            ValidationBar.Title = "Unable to load the instance catalog";
+            ValidationBar.Message = "Restore AwsInstanceCatalog.json and select Analyze capacity to retry.";
+            ValidationBar.ShowForAction();
+            return;
+        }
+        finally
+        {
+            if (!_closed)
+                AnalyzeButton.IsEnabled = true;
+        }
+
+        if (!_closed)
+            CalculateCapacity(_instancesByCategory);
+    }
+
+    private void CalculateCapacity(IReadOnlyDictionary<string, RecommendedInstance[]> instances)
     {
         if (!TryReadInputs(out var input, out var error))
         {
             ValidationBar.Title = "Check the inputs";
             ValidationBar.Message = error;
-            ValidationBar.IsOpen = true;
+            ValidationBar.ShowForAction();
             return;
         }
 
@@ -55,7 +89,7 @@ public sealed partial class KubernetesResourceCalculatorWindow : Window
         var memoryCapacity = targetPods * input.MemoryRequest / 1024;
         var bufferedCpu = Math.Ceiling(cpuCapacity * 1.25);
         var bufferedMemory = Math.Ceiling(memoryCapacity * 1.25);
-        var selectedInstance = SelectInstance(bufferedCpu, bufferedMemory);
+        var selectedInstance = SelectInstance(instances, bufferedCpu, bufferedMemory);
         var nodesRequired = Math.Max(
             Math.Ceiling(bufferedCpu / selectedInstance.Vcpu),
             Math.Ceiling(bufferedMemory / selectedInstance.MemoryGiB));
@@ -77,6 +111,7 @@ public sealed partial class KubernetesResourceCalculatorWindow : Window
             $"  limits:{Environment.NewLine}" +
             $"    cpu: {suggestedCpuLimit:0}m{Environment.NewLine}" +
             $"    memory: {FormatMemory(suggestedMemoryLimit)}";
+        CopyYamlButton.IsEnabled = true;
     }
 
     private bool TryReadInputs(out CapacityInput input, out string error)
@@ -129,7 +164,8 @@ public sealed partial class KubernetesResourceCalculatorWindow : Window
 
     private static double RoundUpTo(double value, double increment) => Math.Ceiling(value / increment) * increment;
 
-    private static RecommendedInstance SelectInstance(double bufferedCpu, double bufferedMemory)
+    private static RecommendedInstance SelectInstance(
+        IReadOnlyDictionary<string, RecommendedInstance[]> instancesByCategory, double bufferedCpu, double bufferedMemory)
     {
         var memoryPerVcpu = bufferedMemory / bufferedCpu;
         var preferredCategory = bufferedCpu <= 2 && bufferedMemory <= 4
@@ -139,7 +175,7 @@ public sealed partial class KubernetesResourceCalculatorWindow : Window
                 : memoryPerVcpu <= 3
                     ? "compute-optimized"
                     : "general-purpose";
-        var candidates = InstancesByCategory[preferredCategory];
+        var candidates = instancesByCategory[preferredCategory];
         foreach (var candidate in candidates)
         {
             if (candidate.Vcpu >= bufferedCpu && candidate.MemoryGiB >= bufferedMemory)
@@ -154,20 +190,32 @@ public sealed partial class KubernetesResourceCalculatorWindow : Window
     private static IReadOnlyDictionary<string, RecommendedInstance[]> LoadInstancesByCategory()
     {
         var catalogPath = Path.Combine(AppContext.BaseDirectory, "Technology", "KubernetesResourceCalculator", "AwsInstanceCatalog.json");
-        var catalogJson = File.ReadAllText(catalogPath);
-        var families = JsonSerializer.Deserialize<List<InstanceFamily>>(catalogJson, new JsonSerializerOptions
+        using var stream = File.OpenRead(catalogPath);
+        var families = JsonSerializer.Deserialize(stream, CatalogJsonContext.Default.InstanceFamilyArray);
+        if (families is null || families.Any(family => family is null ||
+            string.IsNullOrWhiteSpace(family.Category) || family.Instances is not { Length: > 0 } ||
+            family.Instances.Any(instance => instance is null || string.IsNullOrWhiteSpace(instance.Type) ||
+                instance.Vcpu <= 0 || instance.MemoryGiB <= 0)))
         {
-            PropertyNameCaseInsensitive = true
-        }) ?? [];
+            throw new JsonException("Invalid instance catalog.");
+        }
 
-        return families.ToDictionary(
-            family => family.Category,
-            family => family.Instances
-                .Select(instance => new RecommendedInstance(instance.Type, instance.Vcpu, instance.MemoryGiB, family.Category))
+        var catalog = families.GroupBy(family => family.Category).ToDictionary(
+            group => group.Key,
+            group => group.SelectMany(family => family.Instances)
+                .Select(instance => new RecommendedInstance(instance.Type, instance.Vcpu, instance.MemoryGiB, group.Key))
                 .OrderBy(instance => instance.Vcpu)
                 .ThenBy(instance => instance.MemoryGiB)
                 .ToArray(),
             StringComparer.Ordinal);
+
+        foreach (var category in new[] { "burstable", "general-purpose", "compute-optimized", "memory-optimized" })
+        {
+            if (!catalog.ContainsKey(category))
+                throw new JsonException($"Missing instance category: {category}");
+        }
+
+        return catalog;
     }
 
     private static string FormatMemory(double memoryMiB) => memoryMiB >= 1024
@@ -182,7 +230,11 @@ public sealed partial class KubernetesResourceCalculatorWindow : Window
 
     private sealed record Decision(string Title, string Reason);
 
-    private sealed record InstanceFamily(string Family, string Category, IReadOnlyList<InstanceType> Instances);
+    [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+    [JsonSerializable(typeof(InstanceFamily[]))]
+    private sealed partial class CatalogJsonContext : JsonSerializerContext { }
+
+    private sealed record InstanceFamily(string Category, InstanceType[] Instances);
 
     private sealed record InstanceType(string Type, double Vcpu, double MemoryGiB);
 

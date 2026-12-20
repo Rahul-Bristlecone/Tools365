@@ -1,5 +1,4 @@
 using Microsoft.UI.Xaml;
-using Windows.Graphics;
 
 namespace Tools365.Family.NakshatraCalculator;
 
@@ -34,7 +33,7 @@ public sealed partial class NakshatraCalculatorWindow : Window
     public NakshatraCalculatorWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(760, 620));
+        ToolWindowLayout.Initialize(this, 760, 620);
 
         if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
         {

@@ -1,7 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System.Globalization;
-using Windows.Graphics;
 
 namespace Tools365.Education.NeetScoreCalculator;
 
@@ -12,7 +11,7 @@ public sealed partial class NeetScoreCalculatorWindow : Window
     public NeetScoreCalculatorWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(680, 700));
+        ToolWindowLayout.Initialize(this, 680, 700);
 
         if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
         {
@@ -82,7 +81,7 @@ public sealed partial class NeetScoreCalculatorWindow : Window
         SummaryText.Text = "—";
         ValidationBar.Title = "Check the answer counts";
         ValidationBar.Message = message;
-        ValidationBar.IsOpen = true;
+        ValidationBar.ShowForAction();
     }
 
     private sealed record SubjectInputs(

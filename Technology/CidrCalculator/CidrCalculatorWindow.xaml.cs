@@ -3,7 +3,6 @@ using Microsoft.UI.Xaml.Controls;
 using System.Globalization;
 using System.Text;
 using Windows.ApplicationModel.DataTransfer;
-using Windows.Graphics;
 
 namespace Tools365.Technology.CidrCalculator;
 
@@ -14,7 +13,7 @@ public sealed partial class CidrCalculatorWindow : Window
     public CidrCalculatorWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(620, 700));
+        ToolWindowLayout.Initialize(this, 620, 700);
         Calculate();
     }
 
@@ -29,13 +28,13 @@ public sealed partial class CidrCalculatorWindow : Window
             CopyButton.IsEnabled = false;
             ValidationBar.Title = "Enter a valid IPv4 CIDR";
             ValidationBar.Message = error;
-            ValidationBar.IsOpen = true;
+            ValidationBar.ShowForAction();
             return;
         }
 
         _calculation = calculation;
         ValidationBar.IsOpen = false;
-        ResultsPanel.Visibility = Visibility.Visible;
+        ToolWindowLayout.ShowResults(ResultsPanel);
         NetworkAddressText.Text = $"{calculation!.NetworkAddress}/{calculation.PrefixLength}";
         BroadcastAddressText.Text = calculation.BroadcastAddress;
         SubnetMaskText.Text = calculation.SubnetMask;

@@ -2,7 +2,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System.Collections.Generic;
 using System.Linq;
-using Windows.Graphics;
 
 namespace Tools365.Family.CookingRandomiser;
 
@@ -21,7 +20,7 @@ public sealed partial class CookingRandomiserWindow : Window
     public CookingRandomiserWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(760, 680));
+        ToolWindowLayout.Initialize(this, 760, 680);
 
         if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
         {

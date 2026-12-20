@@ -1,6 +1,5 @@
 using Microsoft.UI.Xaml;
 using System.Globalization;
-using Windows.Graphics;
 
 namespace Tools365.Family.RoomAreaVolumeCalculator;
 
@@ -9,7 +8,7 @@ public sealed partial class RoomAreaVolumeCalculatorWindow : Window
     public RoomAreaVolumeCalculatorWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(700, 640));
+        ToolWindowLayout.Initialize(this, 700, 640);
 
         if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
         {
@@ -53,7 +52,7 @@ public sealed partial class RoomAreaVolumeCalculatorWindow : Window
     {
         ValidationBar.Title = "Check the inputs";
         ValidationBar.Message = message;
-        ValidationBar.IsOpen = true;
+        ValidationBar.ShowForAction();
     }
 
     private static bool TryGetPositiveValue(double value, out double result)

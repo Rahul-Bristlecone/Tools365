@@ -1,175 +1,116 @@
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System.Globalization;
-using Windows.Graphics;
 
 namespace Tools365.Health;
 
 public sealed partial class BmiCalculatorWindow : Window
 {
     private bool _isSynchronizing;
-    private readonly DispatcherQueueTimer _notificationTimer;
+    private double? _kilograms;
+    private double? _centimeters;
 
     public BmiCalculatorWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(520, 620));
+
+        // TextChanging runs synchronously, so paired writes stay inside the guard.
+        WeightKilogramsBox.TextChanging += MeasurementChanging;
+        WeightPoundsBox.TextChanging += MeasurementChanging;
+        HeightCentimetersBox.TextChanging += MeasurementChanging;
+        HeightFeetBox.TextChanging += MeasurementChanging;
+        HeightInchesBox.TextChanging += MeasurementChanging;
+        ToolWindowLayout.Initialize(this, 520, 620);
 
         if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
         {
             presenter.IsResizable = false;
         }
-
-        _notificationTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();
-        _notificationTimer.Interval = TimeSpan.FromSeconds(2.5);
-        _notificationTimer.Tick += NotificationTimer_Tick;
     }
 
-    private void WeightKilogramsBox_TextChanged(object sender, TextChangedEventArgs args)
-    {
-        if (_isSynchronizing || !TryGetTextValue(WeightKilogramsBox, out var kilograms))
-        {
-            return;
-        }
-
-        _isSynchronizing = true;
-        WeightPoundsBox.Text = (kilograms * 2.2046226218).ToString("0.0", CultureInfo.CurrentCulture);
-        _isSynchronizing = false;
-    }
-
-    private void WeightPoundsBox_TextChanged(object sender, TextChangedEventArgs args)
-    {
-        if (_isSynchronizing || !TryGetTextValue(WeightPoundsBox, out var pounds))
-        {
-            return;
-        }
-
-        _isSynchronizing = true;
-        WeightKilogramsBox.Text = (pounds * 0.45359237).ToString("0.0", CultureInfo.CurrentCulture);
-        _isSynchronizing = false;
-    }
-
-    private void HeightCentimetersBox_TextChanged(object sender, TextChangedEventArgs args)
-    {
-        if (_isSynchronizing || !TryGetTextValue(HeightCentimetersBox, out var centimeters))
-        {
-            return;
-        }
-
-        var totalInches = centimeters / 2.54;
-        _isSynchronizing = true;
-        HeightFeetBox.Text = Math.Floor(totalInches / 12).ToString("0", CultureInfo.CurrentCulture);
-        HeightInchesBox.Text = Math.Round(totalInches % 12, 1).ToString("0.0", CultureInfo.CurrentCulture);
-        _isSynchronizing = false;
-    }
-
-    private void HeightFeetBox_TextChanged(object sender, TextChangedEventArgs args)
-    {
-        UpdateHeightCentimetersFromImperial();
-    }
-
-    private void HeightInchesBox_TextChanged(object sender, TextChangedEventArgs args)
-    {
-        UpdateHeightCentimetersFromImperial();
-    }
-
-    private void UpdateHeightCentimetersFromImperial()
+    private void MeasurementChanging(TextBox sender, TextBoxTextChangingEventArgs args)
     {
         if (_isSynchronizing)
-        {
             return;
-        }
-
-        var feet = GetValue(HeightFeetBox) ?? 0;
-        var inches = GetValue(HeightInchesBox) ?? 0;
-        if (feet <= 0 && inches <= 0)
-        {
-            return;
-        }
 
         _isSynchronizing = true;
-        HeightCentimetersBox.Text = ((feet * 12 + inches) * 2.54).ToString("0.0", CultureInfo.CurrentCulture);
-        _isSynchronizing = false;
+        try
+        {
+            ResultBar.IsOpen = false;
+            ResultText.Visibility = Visibility.Collapsed;
+
+            // Never replace the user's own text or feed the rounded display back into BMI.
+            if (sender == WeightKilogramsBox)
+            {
+                _kilograms = BmiMeasurements.Parse(sender.Text);
+                WeightPoundsBox.Text = Format(BmiMeasurements.ToPounds(_kilograms));
+            }
+            else if (sender == WeightPoundsBox)
+            {
+                _kilograms = BmiMeasurements.ToKilograms(BmiMeasurements.Parse(sender.Text));
+                WeightKilogramsBox.Text = Format(_kilograms);
+            }
+            else if (sender == HeightCentimetersBox)
+            {
+                _centimeters = BmiMeasurements.Parse(sender.Text);
+                if (_centimeters is double cm)
+                {
+                    var (feet, inches) = BmiMeasurements.ToImperial(cm);
+                    HeightFeetBox.Text = feet.ToString("0", CultureInfo.CurrentCulture);
+                    HeightInchesBox.Text = Format(inches);
+                }
+                else
+                {
+                    HeightFeetBox.Text = string.Empty;
+                    HeightInchesBox.Text = string.Empty;
+                }
+            }
+            else
+            {
+                _centimeters = BmiMeasurements.ToCentimeters(HeightFeetBox.Text, HeightInchesBox.Text);
+                HeightCentimetersBox.Text = Format(_centimeters);
+            }
+        }
+        finally
+        {
+            _isSynchronizing = false;
+        }
     }
+
+    private static string Format(double? value) =>
+        value is double number && double.IsFinite(number)
+            ? number.ToString("0.0", CultureInfo.CurrentCulture)
+            : string.Empty;
 
     private void CalculateButton_Click(object sender, RoutedEventArgs e)
     {
-        var weightKilograms = GetValue(WeightKilogramsBox);
-        if (!weightKilograms.HasValue)
-        {
-            var weightPounds = GetValue(WeightPoundsBox);
-            if (weightPounds.HasValue)
-            {
-                weightKilograms = weightPounds.Value * 0.45359237;
-            }
-        }
-
-        var heightCentimeters = GetValue(HeightCentimetersBox);
-        if (!heightCentimeters.HasValue)
-        {
-            var feet = GetValue(HeightFeetBox) ?? 0;
-            var inches = GetValue(HeightInchesBox) ?? 0;
-            if (feet > 0 || inches > 0)
-            {
-                heightCentimeters = (feet * 12 + inches) * 2.54;
-            }
-        }
-
-        if (!weightKilograms.HasValue || !heightCentimeters.HasValue)
-        {
-            ShowNotification(
-                "Enter a weight and height",
-                "Provide kilograms or pounds, and centimeters or feet/inches.",
-                InfoBarSeverity.Warning);
-            return;
-        }
-
-        if (!double.IsFinite(weightKilograms.Value) || weightKilograms.Value <= 0 ||
-            !double.IsFinite(heightCentimeters.Value) || heightCentimeters.Value <= 0)
+        if (_kilograms is not double kg || _centimeters is not double cm ||
+            kg <= 0 || cm <= 0 || !double.IsFinite(cm))
         {
             ShowNotification(
                 "Enter valid measurements",
-                "Weight and height must be positive numbers.",
+                "Enter a positive weight in kilograms or pounds and a height in centimeters or feet and inches.",
                 InfoBarSeverity.Warning);
             return;
         }
 
-        var heightMeters = heightCentimeters.Value / 100;
-        var bmi = weightKilograms.Value / (heightMeters * heightMeters);
+        if (BmiMeasurements.Calculate(kg, cm) is not double bmi)
+        {
+            ShowNotification("Check the measurements", "The values are outside the supported range.", InfoBarSeverity.Warning);
+            return;
+        }
+
         ShowNotification($"BMI: {bmi:0.0}", GetCategory(bmi), InfoBarSeverity.Success);
     }
 
     private void ShowNotification(string title, string message, InfoBarSeverity severity)
     {
+        ResultText.Text = severity == InfoBarSeverity.Success ? $"{title}\n{message}" : string.Empty;
+        ResultText.Visibility = severity == InfoBarSeverity.Success ? Visibility.Visible : Visibility.Collapsed;
         ResultBar.Title = title;
         ResultBar.Message = message;
         ResultBar.Severity = severity;
-        ResultBar.IsOpen = true;
-        _notificationTimer.Stop();
-        _notificationTimer.Start();
-    }
-
-    private void NotificationTimer_Tick(DispatcherQueueTimer sender, object args)
-    {
-        sender.Stop();
-        ResultBar.IsOpen = false;
-    }
-
-    private static bool TryGetTextValue(TextBox textBox, out double value)
-    {
-        return double.TryParse(
-            textBox.Text,
-            NumberStyles.Float,
-            CultureInfo.CurrentCulture,
-            out value);
-    }
-
-    private static double? GetValue(TextBox textBox)
-    {
-        return double.TryParse(textBox.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var value)
-            ? value
-            : null;
+        ResultBar.ShowForAction();
     }
 
     private static string GetCategory(double bmi)

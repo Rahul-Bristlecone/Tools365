@@ -1,31 +1,49 @@
 using System.Globalization;
+using System.Text;
+using Microsoft.Windows.Storage.Pickers;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Automation;
 using Windows.ApplicationModel.DataTransfer;
-using Windows.Graphics;
 
 namespace Tools365.Business.PurchaseOrderGenerator;
 
 public sealed partial class PurchaseOrderGeneratorWindow : Window
 {
     private int _lineItemCount;
+    private string _document = string.Empty;
+    private PurchaseOrderFormat Format => (PurchaseOrderFormat)FormatBox.SelectedIndex;
 
     public PurchaseOrderGeneratorWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(880, 1040));
+        ToolWindowLayout.Initialize(this, 880, 1040);
         OrderDatePicker.Date = DateTimeOffset.Now.Date;
         PurchaseOrderNumberBox.Text = $"PO-{DateTime.Now:yyyyMMdd}-001";
         AddLineItem();
 
-        PurchaseOrderNumberBox.TextChanged += SettingsChanged;
-        SupplierBox.TextChanged += SettingsChanged;
-        BuyerBox.TextChanged += SettingsChanged;
+        PurchaseOrderNumberBox.TextChanging += SettingsChanged;
+        SupplierBox.TextChanging += SettingsChanged;
+        BuyerBox.TextChanging += SettingsChanged;
         CurrencyComboBox.SelectionChanged += SettingsChanged;
         OrderDatePicker.DateChanged += SettingsChanged;
         DeliveryDatePicker.DateChanged += SettingsChanged;
         TaxRateBox.ValueChanged += SettingsChanged;
+        SenderBox.TextChanging += SettingsChanged;
+        RecipientBox.TextChanging += SettingsChanged;
+        TestInterchangeBox.Click += (_, _) => ClearResult();
+        FormatBox.SelectionChanged += (_, _) =>
+        {
+            bool x12 = Format == PurchaseOrderFormat.X12;
+            EdiOptions.Visibility = x12 || Format == PurchaseOrderFormat.Edifact ? Visibility.Visible : Visibility.Collapsed;
+            TestInterchangeBox.Visibility = x12 ? Visibility.Visible : Visibility.Collapsed;
+            EdiHint.Text = (x12 ? "ANSI X12 850 (004010) · Each (EA)" : "UN/EDIFACT ORDERS D.96A")
+                + " · Enter both IDs for an interchange envelope or leave both blank for a standalone message.";
+            if (_document.Length > 0)
+                Generate();
+            else
+                ClearResult();
+        };
     }
 
     private void AddLineButton_Click(object sender, RoutedEventArgs e)
@@ -40,7 +58,9 @@ public sealed partial class PurchaseOrderGeneratorWindow : Window
         ClearResult();
     }
 
-    private void GenerateButton_Click(object sender, RoutedEventArgs e)
+    private void GenerateButton_Click(object sender, RoutedEventArgs e) => Generate();
+
+    private void Generate()
     {
         var lines = new List<PurchaseOrderLine>();
         foreach (var child in LineItemsPanel.Children)
@@ -64,7 +84,7 @@ public sealed partial class PurchaseOrderGeneratorWindow : Window
             DeliveryDatePicker.Date,
             GetCurrencyCode(),
             TaxRateBox.Value,
-            lines);
+            lines, Format, SenderBox.Text, RecipientBox.Text, TestInterchangeBox.IsChecked == true);
 
         if (!result.IsValid)
         {
@@ -73,16 +93,65 @@ public sealed partial class PurchaseOrderGeneratorWindow : Window
         }
 
         ValidationBar.IsOpen = false;
-        OutputBox.Text = result.Document;
+        _document = result.Document;
+        OutputBox.Text = _document;
         TotalText.Text = $"{result.Total.ToString("N2", GetCurrencyCulture())} {GetCurrencyCode()}";
-        CopyButton.IsEnabled = true;
+        CopyButton.IsEnabled = SaveButton.IsEnabled = true;
     }
 
     private void CopyButton_Click(object sender, RoutedEventArgs e)
     {
         var package = new DataPackage();
-        package.SetText(OutputBox.Text);
+        package.SetText(_document);
         Clipboard.SetContent(package);
+    }
+
+    private async void SaveButton_Click(object sender, RoutedEventArgs e)
+    {
+        var format = Format;
+        string content = _document;
+        var (description, extension) = format switch
+        {
+            PurchaseOrderFormat.Json => ("JSON", ".json"),
+            PurchaseOrderFormat.Xml => ("XML", ".xml"),
+            PurchaseOrderFormat.Edifact => ("UN/EDIFACT", ".edi"),
+            PurchaseOrderFormat.X12 => ("ANSI X12 850", ".edi"),
+            _ => ("Plain text", ".txt")
+        };
+        SaveButton.IsEnabled = false;
+        try
+        {
+            var number = PurchaseOrderNumberBox.Text.Trim();
+            var picker = new FileSavePicker(AppWindow.Id)
+            {
+                SuggestedFileName = number.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
+                    ? number : "PurchaseOrder"
+            };
+            picker.FileTypeChoices.Add(description, new[] { extension });
+            var file = await picker.PickSaveFileAsync();
+            if (file is null)
+                return;
+
+            // UNOC uses Latin-1. X12 is validated as ASCII and has the same bytes in UTF-8.
+            var encoding = format == PurchaseOrderFormat.Edifact ? Encoding.Latin1 : new UTF8Encoding(false);
+            await File.WriteAllTextAsync(file.Path, content, encoding);
+            ValidationBar.Title = "Purchase order saved";
+            ValidationBar.Message = Path.GetFileName(file.Path);
+            ValidationBar.Severity = InfoBarSeverity.Success;
+            ValidationBar.ShowForAction();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
+            or System.Runtime.InteropServices.COMException)
+        {
+            ValidationBar.Title = "Unable to save purchase order";
+            ValidationBar.Message = ex.Message;
+            ValidationBar.Severity = InfoBarSeverity.Error;
+            ValidationBar.ShowForAction();
+        }
+        finally
+        {
+            SaveButton.IsEnabled = _document.Length > 0;
+        }
     }
 
     private void AddLineItem()
@@ -124,7 +193,7 @@ public sealed partial class PurchaseOrderGeneratorWindow : Window
         removeButton.Click += RemoveLineButton_Click;
         Grid.SetColumn(removeButton, 3);
 
-        descriptionBox.TextChanged += SettingsChanged;
+        descriptionBox.TextChanging += SettingsChanged;
         quantityBox.ValueChanged += SettingsChanged;
         unitPriceBox.ValueChanged += SettingsChanged;
         row.Children.Add(descriptionBox);
@@ -159,7 +228,8 @@ public sealed partial class PurchaseOrderGeneratorWindow : Window
         }
     }
 
-    private void SettingsChanged(object sender, TextChangedEventArgs e) => ClearResult();
+    // Invalidate synchronously so a queued TextChanged cannot erase a fresh preview.
+    private void SettingsChanged(TextBox sender, TextBoxTextChangingEventArgs e) => ClearResult();
 
     private void SettingsChanged(object sender, SelectionChangedEventArgs e) => ClearResult();
 
@@ -188,19 +258,19 @@ public sealed partial class PurchaseOrderGeneratorWindow : Window
 
     private void ClearResult()
     {
+        _document = string.Empty;
         OutputBox.Text = string.Empty;
         TotalText.Text = "—";
-        CopyButton.IsEnabled = false;
+        CopyButton.IsEnabled = SaveButton.IsEnabled = false;
         ValidationBar.IsOpen = false;
     }
 
     private void ShowValidation(string message)
     {
-        OutputBox.Text = string.Empty;
-        TotalText.Text = "—";
-        CopyButton.IsEnabled = false;
+        ClearResult();
+        ValidationBar.Severity = InfoBarSeverity.Warning;
         ValidationBar.Title = "Check the purchase order details";
         ValidationBar.Message = message;
-        ValidationBar.IsOpen = true;
+        ValidationBar.ShowForAction();
     }
 }

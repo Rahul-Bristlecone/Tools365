@@ -1,7 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.ApplicationModel.DataTransfer;
-using Windows.Graphics;
 
 namespace Tools365.Technology.DbConnectionStringGenerator;
 
@@ -12,7 +11,7 @@ public sealed partial class DbConnectionStringGeneratorWindow : Window
     public DbConnectionStringGeneratorWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(680, 900));
+        ToolWindowLayout.Initialize(this, 680, 900);
         ProviderComboBox.SelectionChanged += ProviderComboBox_SelectionChanged;
         AuthenticationComboBox.SelectionChanged += AuthenticationComboBox_SelectionChanged;
         UpdateProviderFields();
@@ -134,7 +133,7 @@ public sealed partial class DbConnectionStringGeneratorWindow : Window
         CopyButton.IsEnabled = false;
         ValidationBar.Title = "Check the connection settings";
         ValidationBar.Message = message;
-        ValidationBar.IsOpen = true;
+        ValidationBar.ShowForAction();
     }
 
     private bool TryGetProvider(out DatabaseProvider provider)

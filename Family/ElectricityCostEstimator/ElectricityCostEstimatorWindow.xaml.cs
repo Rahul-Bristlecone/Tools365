@@ -4,7 +4,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
-using Windows.Graphics;
+using System.Text.Json.Serialization;
 
 namespace Tools365.Family.ElectricityCostEstimator;
 
@@ -12,24 +12,46 @@ public sealed partial class ElectricityCostEstimatorWindow : Window
 {
     private const double DaysPerMonth = 30;
 
-    private readonly IReadOnlyList<CityTariff> _cityTariffs;
+    private bool _closed;
     private readonly ObservableCollection<ApplianceEntry> _applianceEntries = [];
 
     public ElectricityCostEstimatorWindow()
     {
+        var tariffs = Task.Run(LoadCityTariffs);
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(840, 950));
+        ToolWindowLayout.Initialize(this, 840, 950);
         if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
         {
             presenter.IsResizable = false;
             presenter.IsMaximizable = false;
         }
 
-        _cityTariffs = LoadCityTariffs();
-        RegionComboBox.ItemsSource = _cityTariffs;
-        RegionComboBox.SelectedIndex = 0;
         ApplianceEntriesControl.ItemsSource = _applianceEntries;
         AddApplianceEntry();
+        Closed += (_, _) => _closed = true;
+        _ = PopulateRegionsAsync(tariffs);
+    }
+
+    private async Task PopulateRegionsAsync(Task<IReadOnlyList<CityTariff>> tariffs)
+    {
+        RegionComboBox.IsEnabled = CalculateButton.IsEnabled = false;
+        IReadOnlyList<CityTariff> regions;
+        try
+        {
+            regions = await tariffs;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+        {
+            if (!_closed)
+                ShowValidation("Unable to load the region tariffs. Check CityTariffs.json and reopen the estimator.");
+            return;
+        }
+
+        if (_closed)
+            return;
+        RegionComboBox.ItemsSource = regions;
+        RegionComboBox.SelectedIndex = 0;
+        RegionComboBox.IsEnabled = CalculateButton.IsEnabled = true;
     }
 
     private void CalculateButton_Click(object sender, RoutedEventArgs e)
@@ -226,9 +248,8 @@ public sealed partial class ElectricityCostEstimatorWindow : Window
     private static IReadOnlyList<CityTariff> LoadCityTariffs()
     {
         var catalogPath = Path.Combine(AppContext.BaseDirectory, "Family", "ElectricityCostEstimator", "CityTariffs.json");
-        var catalog = JsonSerializer.Deserialize<CityTariffCatalog>(
-            File.ReadAllText(catalogPath),
-            new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+        using var stream = File.OpenRead(catalogPath);
+        var catalog = JsonSerializer.Deserialize(stream, TariffJsonContext.Default.CityTariffCatalog);
         return catalog?.Cities is { Count: > 0 }
             ? catalog.Cities
             : throw new InvalidOperationException("City tariff data is missing or empty.");
@@ -238,7 +259,7 @@ public sealed partial class ElectricityCostEstimatorWindow : Window
     {
         ValidationBar.Title = "Check the inputs";
         ValidationBar.Message = message;
-        ValidationBar.IsOpen = true;
+        ValidationBar.ShowForAction();
     }
 
     private void ShowSubsidy(string title, string message, InfoBarSeverity severity)
@@ -246,13 +267,17 @@ public sealed partial class ElectricityCostEstimatorWindow : Window
         SubsidyBar.Title = title;
         SubsidyBar.Message = message;
         SubsidyBar.Severity = severity;
-        SubsidyBar.IsOpen = true;
+        SubsidyBar.ShowForAction();
     }
 
     private static bool TryGetPositiveValue(double value) => !double.IsNaN(value) && value > 0;
 
     private static string FormatRupees(decimal amount) =>
         $"Rs. {amount.ToString("N2", CultureInfo.CurrentCulture)}";
+
+    [JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]
+    [JsonSerializable(typeof(CityTariffCatalog))]
+    private sealed partial class TariffJsonContext : JsonSerializerContext { }
 
     private sealed class CityTariffCatalog
     {

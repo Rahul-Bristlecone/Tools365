@@ -1,9 +1,6 @@
 ﻿using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Data;
-using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Navigation;
+using Microsoft.Windows.AppLifecycle;
+using Microsoft.UI.Windowing;
 
 // To learn more about WinUI, the WinUI project structure,
 // and more about our project templates, see: http://aka.ms/winui-project-info.
@@ -15,7 +12,7 @@ namespace Tools365;
 /// </summary>
 public partial class App : Application
 {
-    private Window? _window;
+    internal Window MainWindow { get; private set; } = null!;
     
     /// <summary>
     /// Initializes the singleton application object.  This is the first line of authored code
@@ -30,9 +27,27 @@ public partial class App : Application
     /// Invoked when the application is launched.
     /// </summary>
     /// <param name="args">Details about the launch request and process.</param>
-    protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
+    protected override async void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
     {
-        _window = new MainWindow();
-        _window.Activate();
+        // Relaunching while desktop cards are alive must not restore a second set.
+        var key = AppContext.GetData("Tools365.TrackerDirectory") is string ? "Tools365.Tests" : "Tools365";
+        var instance = AppInstance.FindOrRegisterForKey(key);
+        if (!instance.IsCurrent)
+        {
+            await instance.RedirectActivationToAsync(AppInstance.GetCurrent().GetActivatedEventArgs());
+            Exit();
+            return;
+        }
+
+        MainWindow = new MainWindow();
+        var queue = MainWindow.DispatcherQueue;
+        instance.Activated += (_, _) => queue.TryEnqueue(() =>
+        {
+            if (MainWindow.AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter)
+                presenter.Restore();
+            MainWindow.AppWindow.Show();
+            MainWindow.Activate();
+        });
+        MainWindow.Activate();
     }
 }
